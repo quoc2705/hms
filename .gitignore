@@ -1,0 +1,42 @@
+# Python & Virtual Environments
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Frontend / Node
+node_modules/
+
+# Secrets & Environment
+.env
+.env.*
+!.env.example
+
+# Local Databases, Uploads & Scratch Files
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+uploads/
+run.txt
+
+# Datasets, Spreadsheets & Model Weights
+*.xlsx
+*.csv
+*.pt
+*.pth
+*.ckpt
+*.h5
+*.onnx
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
