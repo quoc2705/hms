@@ -10,7 +10,9 @@ from app.models.room_type import RoomType
 from app.models.shift_assignment import ShiftAssignment
 from app.models.user import User
 from app.schemas.shift import ShiftAssignRequest, ShiftAssignmentResponse
+from app.core.pagination import PaginationParams, build_meta
 
+from datetime import date
 
 def to_shift_response(shift: ShiftAssignment) -> ShiftAssignmentResponse:
     return ShiftAssignmentResponse(
@@ -116,3 +118,73 @@ def create_shift_assignment(db: Session, payload: ShiftAssignRequest) -> ShiftAs
     if refreshed is None:
         raise AppError(404, "RESOURCE_NOT_FOUND", "Không tìm thấy phân ca vừa tạo")
     return refreshed
+
+def list_admin_shifts(
+    db: Session,
+    pagination: PaginationParams,
+    work_date: date | None = None,
+    shift_type: str | None = None,
+    room_id: int | None = None,
+    staff_id: int | None = None,
+) -> dict:
+    stmt = select(ShiftAssignment)
+    if work_date is not None:
+        stmt = stmt.where(ShiftAssignment.work_date == work_date)
+    if shift_type is not None:
+        stmt = stmt.where(ShiftAssignment.shift_type == shift_type)
+    if room_id is not None:
+        stmt = stmt.where(ShiftAssignment.room_id == room_id)
+    if staff_id is not None:
+        stmt = stmt.where(ShiftAssignment.staff_id == staff_id)
+
+    total = db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
+
+    items = db.scalars(
+        stmt.options(joinedload(ShiftAssignment.room), joinedload(ShiftAssignment.staff))
+        .order_by(
+            ShiftAssignment.work_date.desc(),
+            ShiftAssignment.shift_type.asc(),
+            ShiftAssignment.id.asc(),
+        )
+        .offset(pagination.offset)
+        .limit(pagination.size)
+    ).all()
+
+    return {
+        "data": [to_shift_response(item) for item in items],
+        "meta": build_meta(pagination.page, pagination.size, total),
+    }
+
+
+def list_staff_my_shifts(
+    db: Session,
+    staff_user: User,
+    pagination: PaginationParams,
+    from_date: date | None = None,
+    to_date: date | None = None,
+) -> dict:
+    if from_date is not None and to_date is not None and to_date < from_date:
+        raise AppError(400, "VALIDATION_ERROR", "toDate phải lớn hơn hoặc bằng fromDate")
+
+    stmt = select(ShiftAssignment).where(ShiftAssignment.staff_id == staff_user.id)
+    if from_date is not None:
+        stmt = stmt.where(ShiftAssignment.work_date >= from_date)
+    if to_date is not None:
+        stmt = stmt.where(ShiftAssignment.work_date <= to_date)
+
+    total = db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
+    items = db.scalars(
+        stmt.options(joinedload(ShiftAssignment.room), joinedload(ShiftAssignment.staff))
+        .order_by(
+            ShiftAssignment.work_date.asc(),
+            ShiftAssignment.shift_type.asc(),
+            ShiftAssignment.id.asc(),
+        )
+        .offset(pagination.offset)
+        .limit(pagination.size)
+    ).all()
+
+    return {
+        "data": [to_shift_response(item) for item in items],
+        "meta": build_meta(pagination.page, pagination.size, total),
+    }
