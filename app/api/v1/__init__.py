@@ -7,6 +7,7 @@ from app.api.v1 import (
     room_types,
     rooms,
     rooms_admin,
+    shifts,
     users,
     wallet,
     wallet_admin,
@@ -23,3 +24,4 @@ api_v1_router.include_router(amenities.router)
 api_v1_router.include_router(rooms.router)
 api_v1_router.include_router(rooms_admin.router)
 api_v1_router.include_router(bookings.router)
+api_v1_router.include_router(shifts.router)
