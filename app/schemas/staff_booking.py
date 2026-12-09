@@ -27,3 +27,18 @@ class StaffBookingLookupRequest(CamelModel):
             return None
         cleaned = v.strip().upper()
         return cleaned or None
+
+class StaffCheckInRequest(CamelModel):
+    verified_cccd: str = Field(..., description="Số CCCD 12 chữ số đối chiếu tại quầy")
+    collect_cash_at_counter: bool = Field(
+        default=False,
+        description="Xác nhận đã thu tiền tại quầy (bắt buộc true nếu đơn APPROVED chưa thanh toán)",
+    )
+
+    @field_validator("verified_cccd")
+    @classmethod
+    def validate_verified_cccd(cls, v: str) -> str:
+        cleaned = v.strip()
+        if not CCCD_RE.match(cleaned):
+            raise ValueError("CCCD phải gồm đúng 12 chữ số")
+        return cleaned
