@@ -11,6 +11,7 @@ from app.api.v1 import (
     users,
     wallet,
     wallet_admin,
+    staff_bookings
 )
 
 api_v1_router = APIRouter(prefix="/api/v1")
@@ -25,3 +26,4 @@ api_v1_router.include_router(rooms.router)
 api_v1_router.include_router(rooms_admin.router)
 api_v1_router.include_router(bookings.router)
 api_v1_router.include_router(shifts.router)
+api_v1_router.include_router(staff_bookings.router)
