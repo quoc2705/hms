@@ -6,8 +6,10 @@ from fastapi import FastAPI, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from app.api.v1 import api_v1_router
 from app.core.config import settings
 from app.core.database import check_db_connection, engine
+from app.core.exceptions import register_exception_handlers
 import app.models  # noqa: F401 - ensure all 9 ORM models are registered on Base.metadata
 
 logger = logging.getLogger("hms.lifecycle")
@@ -43,6 +45,9 @@ def create_app() -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+
+    register_exception_handlers(app)
+    app.include_router(api_v1_router)
 
     @app.get("/api/v1/health", tags=["Health"])
     def health_check():
