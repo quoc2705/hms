@@ -3,6 +3,7 @@ from fastapi import APIRouter
 from app.api.v1 import (
     amenities,
     auth,
+    bookings,
     room_types,
     rooms,
     rooms_admin,
@@ -21,3 +22,4 @@ api_v1_router.include_router(room_types.router)
 api_v1_router.include_router(amenities.router)
 api_v1_router.include_router(rooms.router)
 api_v1_router.include_router(rooms_admin.router)
+api_v1_router.include_router(bookings.router)
