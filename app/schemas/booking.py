@@ -1,0 +1,80 @@
+import re
+from datetime import date, datetime
+from decimal import Decimal
+
+from pydantic import Field, field_validator
+
+from app.schemas.common import CamelModel, MetaSchema
+
+PHONE_RE = re.compile(r"^\d{10}$")
+CCCD_RE = re.compile(r"^\d{12}$")
+
+
+class GuestBookingCreateRequest(CamelModel):
+    room_id: int
+    check_in: date
+    check_out: date
+    guest_name: str = Field(..., min_length=2, max_length=100)
+    guest_phone: str
+    guest_cccd: str
+    note: str | None = Field(default=None, max_length=500)
+
+    @field_validator("guest_name")
+    @classmethod
+    def validate_name(cls, v: str) -> str:
+        cleaned = v.strip()
+        if len(cleaned) < 2:
+            raise ValueError("Họ tên khách phải có ít nhất 2 ký tự")
+        return cleaned
+
+    @field_validator("guest_phone")
+    @classmethod
+    def validate_phone(cls, v: str) -> str:
+        if not PHONE_RE.match(v.strip()):
+            raise ValueError("SĐT phải gồm đúng 10 chữ số")
+        return v.strip()
+
+    @field_validator("guest_cccd")
+    @classmethod
+    def validate_cccd(cls, v: str) -> str:
+        if not CCCD_RE.match(v.strip()):
+            raise ValueError("CCCD phải gồm đúng 12 chữ số")
+        return v.strip()
+
+
+class BookingResponse(CamelModel):
+    id: int
+    booking_code: str
+    user_id: int | None = None
+    room_id: int
+    room_number: str | None = None
+    room_type_name: str | None = None
+    guest_name: str | None = None
+    guest_phone: str | None = None
+    customer_name: str | None = None
+    customer_email: str | None = None
+    customer_phone: str | None = None
+    note: str | None = None
+    check_in: date
+    check_out: date
+    nights: int
+    unit_price: Decimal
+    discount_percent: int
+    is_vip_reward_applied: bool
+    final_price: Decimal
+    payment_source: str
+    paid_amount: Decimal
+    amount_due_at_counter: Decimal = Decimal("0.00")
+    paid_at: datetime | None = None
+    status: str
+    cancel_reason: str | None = None
+    reject_reason: str | None = None
+    checked_in_by: int | None = None
+    checked_in_by_name: str | None = None
+    checked_out_at: datetime | None = None
+    created_at: datetime | None = None
+
+
+class BookingListResponse(CamelModel):
+    data: list[BookingResponse]
+    meta: MetaSchema
