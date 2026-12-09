@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from typing import Literal
 
 from pydantic import Field, field_validator
@@ -63,3 +63,15 @@ class RoomResponse(CamelModel):
 class RoomListResponse(CamelModel):
     data: list[RoomResponse]
     meta: MetaSchema
+
+
+class DateRangeItem(CamelModel):
+    check_in: date
+    check_out: date
+    status: str
+
+
+class RoomAvailabilityResponse(CamelModel):
+    room_id: int
+    available: bool
+    conflicting_ranges: list[DateRangeItem] = Field(default_factory=list)
