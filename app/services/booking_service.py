@@ -2,18 +2,27 @@ from datetime import date
 from decimal import Decimal
 import uuid
 
-from sqlalchemy import select
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 
 from app.core.exceptions import AppError
 from app.core.locking import resource_lock
-from app.core.security import encrypt_cccd, hash_cccd
-from app.core.time_utils import now_local
+from app.core.pagination import PaginationParams, build_meta, parse_sort
+from app.core.security import encrypt_cccd, hash_cccd, verify_cccd_hash
+from app.core.time_utils import now_local, today_local
 from app.models.booking import Booking
 from app.models.room import Room
-from app.schemas.booking import BookingResponse, GuestBookingCreateRequest
+from app.models.user import User
+from app.models.wallet_transaction import WalletTransaction
+from app.schemas.booking import (
+    BookingResponse,
+    GuestBookingCreateRequest,
+    GuestCancelBookingRequest,
+    UserCancelBookingRequest,
+)
 from app.services.room_service import HOLDING_STATUSES, validate_booking_dates
+from app.services.wallet_service import generate_tx_code
 
 
 def generate_booking_code() -> str:
@@ -134,6 +143,9 @@ def to_booking_response(booking: Booking) -> BookingResponse:
     )
 
 
+# ---- G06: Guest Booking ----
+
+
 def create_guest_booking(db: Session, payload: GuestBookingCreateRequest) -> Booking:
     """API-006 (G06, QT1, QT2): Guest booking with temporary AES-256 + HMAC CCCD and overlap protection."""
     nights = validate_booking_dates(payload.check_in, payload.check_out)
@@ -179,5 +191,185 @@ def create_guest_booking(db: Session, payload: GuestBookingCreateRequest) -> Boo
                 )
             raise AppError(409, "BOOKING_ROOM_CONFLICT", "Phòng đã có đơn đặt giữ chỗ trùng khoảng ngày")
         booking_id = booking.id
+
+    return load_booking(db, booking_id)
+
+
+# ---- G07: Guest Cancel Booking ----
+
+
+def cancel_guest_booking(
+    db: Session,
+    booking_code: str,
+    payload: GuestCancelBookingRequest,
+) -> Booking:
+    """API-007 (G07, QT4, K1): Guest cancels PENDING/APPROVED booking before check_in and scrubs PII."""
+    booking = db.scalar(
+        select(Booking).where(
+            Booking.booking_code == booking_code.strip(),
+            Booking.user_id.is_(None),
+        )
+    )
+    if booking is None:
+        raise AppError(404, "RESOURCE_NOT_FOUND", "Không tìm thấy đơn đặt phòng của khách vãng lai")
+
+    if not verify_cccd_hash(payload.guest_cccd, booking.guest_cccd_hash):
+        raise AppError(403, "BOOKING_CCCD_MISMATCH", "Số CCCD không khớp với đơn đặt phòng")
+
+    if booking.status not in ("PENDING", "APPROVED") or today_local() >= booking.check_in:
+        raise AppError(
+            409,
+            "BOOKING_INVALID_TRANSITION",
+            "Chỉ có thể hủy đơn ở trạng thái PENDING hoặc APPROVED trước ngày nhận phòng",
+        )
+
+    booking_id = booking.id
+    with resource_lock(db, "booking", booking_id):
+        res = db.execute(
+            update(Booking)
+            .where(Booking.id == booking_id, Booking.status.in_(("PENDING", "APPROVED")))
+            .values(
+                status="CANCELLED",
+                cancel_reason=payload.cancel_reason,
+                guest_cccd_encrypted=None,
+                guest_phone=None,
+                updated_at=now_local(),
+            )
+        )
+        if res.rowcount == 0:
+            db.rollback()
+            raise AppError(409, "BOOKING_INVALID_TRANSITION", "Đơn đã thay đổi trạng thái trước đó")
+        db.commit()
+
+    return load_booking(db, booking_id)
+
+
+# ---- U06: User Booking History & Detail ----
+
+
+def list_my_bookings(
+    db: Session,
+    user: User,
+    pagination: PaginationParams,
+    status: str | None = None,
+    from_date: date | None = None,
+    to_date: date | None = None,
+    sort: str | None = None,
+) -> dict:
+    """API-015 (U06): Paginated list of current user's bookings with eager loading."""
+    stmt = select(Booking).where(Booking.user_id == user.id)
+    if status:
+        stmt = stmt.where(Booking.status == status)
+    if from_date:
+        stmt = stmt.where(Booking.check_in >= from_date)
+    if to_date:
+        stmt = stmt.where(Booking.check_out <= to_date)
+
+    total = db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
+    order_col = parse_sort(
+        sort,
+        {
+            "id": Booking.id,
+            "checkIn": Booking.check_in,
+            "finalPrice": Booking.final_price,
+            "createdAt": Booking.created_at,
+        },
+        Booking.created_at.desc(),
+    )
+    ids = db.scalars(
+        stmt.with_only_columns(Booking.id)
+        .order_by(order_col, Booking.id.desc())
+        .offset(pagination.offset)
+        .limit(pagination.size)
+    ).all()
+    if not ids:
+        return {"data": [], "meta": build_meta(pagination.page, pagination.size, total)}
+
+    items = db.scalars(booking_query().where(Booking.id.in_(ids))).all()
+    imap = {b.id: b for b in items}
+    ordered = [imap[i] for i in ids if i in imap]
+    return {
+        "data": [to_booking_response(b) for b in ordered],
+        "meta": build_meta(pagination.page, pagination.size, total),
+    }
+
+
+def get_my_booking_detail(db: Session, user: User, booking_id: int) -> Booking:
+    """API-046 (U06): Detail of a single booking owned by current user (blocks IDOR with 403)."""
+    booking = load_booking(db, booking_id)
+    if booking.user_id != user.id:
+        raise AppError(403, "AUTH_FORBIDDEN", "Bạn không có quyền xem đơn đặt phòng này")
+    return booking
+
+
+# ---- U07: User Cancel Booking ----
+
+
+def cancel_user_booking(
+    db: Session,
+    user: User,
+    booking_id: int,
+    payload: UserCancelBookingRequest,
+) -> Booking:
+    """API-016 (U07, QT4, QT3): Cancel user booking before check_in with atomic refund & VIP restore."""
+    user_id = user.id
+    booking = db.get(Booking, booking_id)
+    if booking is None:
+        raise AppError(404, "RESOURCE_NOT_FOUND", "Không tìm thấy đơn đặt phòng")
+    if booking.user_id != user_id:
+        raise AppError(403, "AUTH_FORBIDDEN", "Bạn chỉ có thể hủy đơn đặt phòng của chính mình")
+
+    if booking.status not in ("PENDING", "APPROVED", "CONFIRMED") or today_local() >= booking.check_in:
+        raise AppError(
+            409,
+            "BOOKING_INVALID_TRANSITION",
+            "Chỉ được hủy đơn PENDING/APPROVED/CONFIRMED trước ngày nhận phòng",
+        )
+
+    prev_status = booking.status
+    paid_amount = booking.paid_amount
+    vip_applied = booking.is_vip_reward_applied
+
+    with resource_lock(db, "booking", booking_id):
+        res = db.execute(
+            update(Booking)
+            .where(Booking.id == booking_id, Booking.status == prev_status)
+            .values(
+                status="CANCELLED",
+                cancel_reason=payload.cancel_reason,
+                updated_at=now_local(),
+            )
+        )
+        if res.rowcount == 0:
+            db.rollback()
+            raise AppError(409, "BOOKING_INVALID_TRANSITION", "Đơn đã thay đổi trạng thái")
+
+        if prev_status == "CONFIRMED":
+            now = now_local()
+            if paid_amount > Decimal("0.00"):
+                db.execute(
+                    update(User)
+                    .where(User.id == user_id)
+                    .values(wallet_balance=User.wallet_balance + paid_amount)
+                )
+                db.add(
+                    WalletTransaction(
+                        tx_code=generate_tx_code("REF"),
+                        user_id=user_id,
+                        booking_id=booking_id,
+                        type="REFUND",
+                        amount=paid_amount,
+                        status="COMPLETED",
+                        approved_at=now,
+                    )
+                )
+            if vip_applied:
+                db.execute(
+                    update(User)
+                    .where(User.id == user_id)
+                    .values(vip_reward_count=User.vip_reward_count + 1)
+                )
+
+        db.commit()
 
     return load_booking(db, booking_id)
