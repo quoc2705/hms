@@ -4,9 +4,10 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.dependencies import require_roles
 from app.models.user import User
-from app.schemas.booking import BookingListResponse
-from app.schemas.staff_booking import StaffBookingLookupRequest
+from app.schemas.booking import BookingListResponse, BookingResponse
+from app.schemas.staff_booking import StaffBookingLookupRequest, StaffCheckInRequest
 from app.services import staff_booking_service
+from app.services.booking_service import to_booking_response
 
 router = APIRouter(tags=["Staff Operations (S01-S03)"])
 
@@ -23,3 +24,18 @@ def staff_lookup_bookings(
     db: Session = Depends(get_db),
 ):
     return staff_booking_service.lookup_bookings(db, payload)
+
+@router.patch(
+    "/staff/bookings/{booking_id}/check-in",
+    status_code=status.HTTP_200_OK,
+    response_model=BookingResponse,
+    summary="API-021 (S02): Staff/Admin xác nhận check-in tại quầy bằng CCCD",
+)
+def staff_check_in_booking(
+    booking_id: int,
+    payload: StaffCheckInRequest,
+    current_staff: User = Depends(require_roles("STAFF", "ADMIN")),
+    db: Session = Depends(get_db),
+):
+    booking = staff_booking_service.check_in_booking(db, booking_id, payload, current_staff)
+    return to_booking_response(booking)
