@@ -120,3 +120,48 @@ def check_in_booking(
 
     db.commit()
     return load_booking(db, booking_id)
+
+def mark_booking_no_show(db: Session, booking_id: int) -> Booking:
+    booking = load_booking(db, booking_id)
+
+    if booking.status not in ("APPROVED", "CONFIRMED"):
+        raise AppError(
+            409,
+            "BOOKING_INVALID_TRANSITION",
+            f"Không thể đánh dấu NO_SHOW cho đơn đang ở trạng thái {booking.status}",
+        )
+
+    if today_local() <= booking.check_in:
+        raise AppError(
+            409,
+            "BOOKING_INVALID_TRANSITION",
+            "Chỉ được đánh dấu NO_SHOW khi đã quá ngày nhận phòng",
+        )
+
+    now = now_local()
+    update_values: dict = {
+        "status": "NO_SHOW",
+        "updated_at": now,
+    }
+    if booking.user_id is None:
+        update_values["guest_cccd_encrypted"] = None
+        update_values["guest_phone"] = None
+
+    result = db.execute(
+        update(Booking)
+        .where(
+            Booking.id == booking_id,
+            Booking.status.in_(("APPROVED", "CONFIRMED")),
+        )
+        .values(**update_values)
+    )
+    if result.rowcount == 0:
+        db.rollback()
+        raise AppError(
+            409,
+            "BOOKING_INVALID_TRANSITION",
+            "Đơn đặt phòng đã thay đổi trạng thái, không thể đánh dấu NO_SHOW",
+        )
+
+    db.commit()
+    return load_booking(db, booking_id)
