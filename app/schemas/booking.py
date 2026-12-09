@@ -42,6 +42,22 @@ class GuestBookingCreateRequest(CamelModel):
         return v.strip()
 
 
+class GuestCancelBookingRequest(CamelModel):
+    guest_cccd: str
+    cancel_reason: str | None = Field(default=None, max_length=500)
+
+    @field_validator("guest_cccd")
+    @classmethod
+    def validate_cccd(cls, v: str) -> str:
+        if not CCCD_RE.match(v.strip()):
+            raise ValueError("CCCD phải gồm đúng 12 chữ số")
+        return v.strip()
+
+
+class UserCancelBookingRequest(CamelModel):
+    cancel_reason: str | None = Field(default=None, max_length=500)
+
+
 class BookingResponse(CamelModel):
     id: int
     booking_code: str
