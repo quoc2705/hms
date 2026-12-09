@@ -1,0 +1,11 @@
+from fastapi import APIRouter
+
+from app.api.v1 import auth, room_types, users, wallet, wallet_admin
+
+api_v1_router = APIRouter(prefix="/api/v1")
+
+api_v1_router.include_router(auth.router)
+api_v1_router.include_router(users.router)
+api_v1_router.include_router(wallet.router)
+api_v1_router.include_router(wallet_admin.router)
+api_v1_router.include_router(room_types.router)
