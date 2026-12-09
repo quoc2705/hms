@@ -1,9 +1,11 @@
 from decimal import Decimal
 
-from sqlalchemy import or_, update
+from sqlalchemy import or_, select, update
 from sqlalchemy.orm import Session
 
+from app.core.database import IS_SQLITE
 from app.core.exceptions import AppError
+from app.core.locking import resource_lock
 from app.core.pagination import build_meta
 from app.core.security import hash_cccd, verify_cccd_hash
 from app.core.time_utils import now_local, today_local
@@ -12,7 +14,6 @@ from app.models.user import User
 from app.schemas.staff_booking import StaffBookingLookupRequest, StaffCheckInRequest
 from app.services.booking_service import booking_query, load_booking, to_booking_response
 from app.services.room_service import HOLDING_STATUSES
-
 
 def lookup_bookings(db: Session, payload: StaffBookingLookupRequest) -> dict:
     if payload.cccd is None and payload.booking_code is None:
@@ -164,4 +165,75 @@ def mark_booking_no_show(db: Session, booking_id: int) -> Booking:
         )
 
     db.commit()
+    return load_booking(db, booking_id)
+
+def check_out_booking(db: Session, booking_id: int) -> Booking:
+    with resource_lock(db, "booking_checkout", booking_id):
+        booking = db.get(Booking, booking_id)
+        if booking is None:
+            raise AppError(404, "RESOURCE_NOT_FOUND", "Không tìm thấy đơn đặt phòng")
+
+        now = now_local()
+        update_values: dict = {
+            "status": "CHECKED_OUT",
+            "checked_out_at": now,
+            "updated_at": now,
+        }
+
+        if booking.user_id is None:
+            update_values["guest_cccd_encrypted"] = None
+            update_values["guest_phone"] = None
+
+        result = db.execute(
+            update(Booking)
+            .where(
+                Booking.id == booking_id,
+                Booking.status == "CHECKED_IN",
+            )
+            .values(**update_values)
+        )
+        if result.rowcount == 0:
+            db.rollback()
+            raise AppError(
+                409,
+                "BOOKING_INVALID_TRANSITION",
+                "Đơn đặt phòng không ở trạng thái CHECKED_IN hoặc đã được trả phòng trước đó",
+            )
+
+        if booking.user_id is not None:
+            user_stmt = select(User).where(User.id == booking.user_id)
+            if not IS_SQLITE:
+                user_stmt = user_stmt.with_for_update()
+            user = db.scalar(user_stmt)
+
+            if user is not None:
+                new_completed = user.completed_stays_count + 1
+                new_tier = user.member_tier
+                new_tier_counter = user.tier_stays_counter
+                new_vip_rewards = user.vip_reward_count
+
+                if user.member_tier == "SILVER":
+                    new_tier_counter += 1
+                    if new_tier_counter >= 5:
+                        new_tier = "VIP"
+                        new_tier_counter = 0
+                elif user.member_tier == "VIP":
+                    new_tier_counter += 1
+                    if new_tier_counter % 5 == 0:
+                        new_vip_rewards += 1
+
+                db.execute(
+                    update(User)
+                    .where(User.id == user.id)
+                    .values(
+                        completed_stays_count=new_completed,
+                        member_tier=new_tier,
+                        tier_stays_counter=new_tier_counter,
+                        vip_reward_count=new_vip_rewards,
+                        updated_at=now,
+                    )
+                )
+
+        db.commit()
+
     return load_booking(db, booking_id)

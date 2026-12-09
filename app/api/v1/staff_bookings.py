@@ -53,3 +53,17 @@ def staff_mark_no_show(
 ):
     booking = staff_booking_service.mark_booking_no_show(db, booking_id)
     return to_booking_response(booking)
+
+@router.patch(
+    "/staff/bookings/{booking_id}/check-out",
+    status_code=status.HTTP_200_OK,
+    response_model=BookingResponse,
+    summary="API-022 (S03): Staff/Admin xác nhận check-out, xóa CCCD Guest & xét thưởng VIP",
+)
+def staff_check_out_booking(
+    booking_id: int,
+    _staff: User = Depends(require_roles("STAFF", "ADMIN")),
+    db: Session = Depends(get_db),
+):
+    booking = staff_booking_service.check_out_booking(db, booking_id)
+    return to_booking_response(booking)
