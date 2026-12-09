@@ -12,11 +12,37 @@ from app.schemas.booking import (
     BookingResponse,
     GuestBookingCreateRequest,
     GuestCancelBookingRequest,
+    UserBookingCreateRequest,
     UserCancelBookingRequest,
 )
+from app.schemas.common import error_responses
 from app.services import booking_service
 
-router = APIRouter(tags=["Bookings (G06-G07, U06-U07)"])
+router = APIRouter(tags=["Bookings (G06-G07, U05-U07)"])
+
+
+USER_BOOKING_ERROR_RESPONSES = error_responses(
+    {
+        400: [
+            ("USER_KYC_INCOMPLETE", "Tài khoản cần cập nhật đầy đủ SĐT và CCCD trước khi đặt phòng"),
+            ("BOOKING_DATE_INVALID", "Ngày nhận/trả phòng không hợp lệ hoặc vượt quá 30 đêm"),
+            (
+                "VIP_REWARD_REQUIRES_WALLET",
+                "Dùng lượt ưu đãi VIP bắt buộc chọn hình thức thanh toán bằng ví (WALLET)",
+            ),
+            ("VIP_REWARD_NOT_AVAILABLE", "Không còn lượt ưu đãi VIP khả dụng"),
+            ("WALLET_INSUFFICIENT_BALANCE", "Số dư ví không đủ để thanh toán"),
+            ("VALIDATION_ERROR", "Dữ liệu đầu vào không hợp lệ"),
+        ],
+        401: [("AUTH_UNAUTHORIZED", "Thiếu hoặc token xác thực không hợp lệ")],
+        403: [
+            ("AUTH_FORBIDDEN", "Chỉ tài khoản vai trò USER mới được đặt phòng thành viên"),
+            ("USER_ACCOUNT_LOCKED", "Tài khoản người dùng đã bị khóa"),
+        ],
+        404: [("RESOURCE_NOT_FOUND", "Không tìm thấy phòng")],
+        409: [("BOOKING_ROOM_CONFLICT", "Phòng đang bảo trì hoặc đã có đơn giữ chỗ trùng ngày")],
+    }
+)
 
 
 @router.post(
@@ -41,6 +67,22 @@ def cancel_guest_booking(
     db: Session = Depends(get_db),
 ):
     b = booking_service.cancel_guest_booking(db, booking_code, payload)
+    return booking_service.to_booking_response(b)
+
+
+@router.post(
+    "/bookings",
+    status_code=status.HTTP_201_CREATED,
+    response_model=BookingResponse,
+    responses=USER_BOOKING_ERROR_RESPONSES,
+    summary="API-014 (U05): Đặt phòng thành viên (giảm 10%/20%, trừ ví & lượt VIP 100%/50%)",
+)
+def create_user_booking(
+    payload: UserBookingCreateRequest,
+    current_user: User = Depends(require_roles("USER")),
+    db: Session = Depends(get_db),
+):
+    b = booking_service.create_user_booking(db, current_user, payload)
     return booking_service.to_booking_response(b)
 
 

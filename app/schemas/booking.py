@@ -1,8 +1,9 @@
 import re
 from datetime import date, datetime
 from decimal import Decimal
+from typing import Literal
 
-from pydantic import Field, field_validator
+from pydantic import ConfigDict, Field, field_validator
 
 from app.schemas.common import CamelModel, MetaSchema
 
@@ -40,6 +41,36 @@ class GuestBookingCreateRequest(CamelModel):
         if not CCCD_RE.match(v.strip()):
             raise ValueError("CCCD phải gồm đúng 12 chữ số")
         return v.strip()
+
+
+class UserBookingCreateRequest(CamelModel):
+    """API-014 (U05): Member booking request."""
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "roomId": 1,
+                "checkIn": "2026-12-20",
+                "checkOut": "2026-12-22",
+                "paymentSource": "WALLET",
+                "useVipReward": False,
+                "note": "Nhận phòng sau 14h",
+            }
+        }
+    )
+
+    room_id: int = Field(..., gt=0, description="ID phòng muốn đặt")
+    check_in: date = Field(..., description="Ngày nhận phòng (>= today_local())")
+    check_out: date = Field(..., description="Ngày trả phòng (1-30 đêm sau checkIn)")
+    payment_source: Literal["WALLET", "PAY_AT_HOTEL"] = Field(
+        default="PAY_AT_HOTEL",
+        description="WALLET: trừ ví ngay -> CONFIRMED; PAY_AT_HOTEL: chờ Admin duyệt -> PENDING",
+    )
+    use_vip_reward: bool = Field(
+        default=False,
+        description="Dùng 1 lượt ưu đãi VIP (100% phòng thường / 50% phòng VIP), bắt buộc paymentSource=WALLET",
+    )
+    note: str | None = Field(default=None, max_length=500)
 
 
 class GuestCancelBookingRequest(CamelModel):
