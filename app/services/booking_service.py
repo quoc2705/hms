@@ -19,6 +19,7 @@ from app.schemas.booking import (
     BookingResponse,
     GuestBookingCreateRequest,
     GuestCancelBookingRequest,
+    UserBookingCreateRequest,
     UserCancelBookingRequest,
 )
 from app.services.room_service import HOLDING_STATUSES, validate_booking_dates
@@ -190,6 +191,139 @@ def create_guest_booking(db: Session, payload: GuestBookingCreateRequest) -> Boo
                     "Phòng đã có đơn đặt giữ chỗ trùng khoảng ngày",
                 )
             raise AppError(409, "BOOKING_ROOM_CONFLICT", "Phòng đã có đơn đặt giữ chỗ trùng khoảng ngày")
+        booking_id = booking.id
+
+    return load_booking(db, booking_id)
+
+
+# ---- U05: Member Booking ----
+
+TIER_DISCOUNTS = {"STANDARD": 0, "SILVER": 10, "VIP": 20}
+VIP_REWARD_DISCOUNT_NORMAL_ROOM = 100
+VIP_REWARD_DISCOUNT_VIP_ROOM = 50
+
+
+def _calc_price(unit_price: Decimal, nights: int, discount_percent: int) -> Decimal:
+    return (
+        unit_price * Decimal(nights) * Decimal(100 - discount_percent) / Decimal(100)
+    ).quantize(Decimal("0.01"))
+
+
+def create_user_booking(db: Session, user: User, payload: UserBookingCreateRequest) -> Booking:
+    """API-014 (U05, QT1-QT3): Member booking with tier discount or VIP reward and atomic wallet deduction.
+
+    - KYC: user must have phone + CCCD (400 USER_KYC_INCOMPLETE).
+    - useVipReward=true requires paymentSource=WALLET (400 VIP_REWARD_REQUIRES_WALLET), consumes 1 reward via
+      UPDATE ... WHERE member_tier='VIP' AND vip_reward_count > 0 (400 VIP_REWARD_NOT_AVAILABLE):
+      100% off normal room (required_staff_count=1), 50% off VIP room (required_staff_count=2).
+    - Otherwise tier discount STANDARD 0% / SILVER 10% / VIP 20%.
+    - WALLET: UPDATE ... WHERE wallet_balance >= amount (400 WALLET_INSUFFICIENT_BALANCE) -> CONFIRMED,
+      plus BOOKING_PAYMENT transaction when amount > 0. PAY_AT_HOTEL -> PENDING.
+    - Overlap (QT1) and PostgreSQL ExclusionViolation -> 409 BOOKING_ROOM_CONFLICT; all in one transaction.
+    """
+    user_id = user.id
+    user_tier = user.member_tier
+    if not user.phone or not user.cccd_encrypted:
+        raise AppError(
+            400,
+            "USER_KYC_INCOMPLETE",
+            "Tài khoản cần cập nhật đầy đủ SĐT và CCCD trong hồ sơ trước khi đặt phòng",
+        )
+
+    if payload.use_vip_reward and payload.payment_source != "WALLET":
+        raise AppError(
+            400,
+            "VIP_REWARD_REQUIRES_WALLET",
+            "Dùng lượt ưu đãi VIP bắt buộc chọn hình thức thanh toán bằng ví (WALLET)",
+        )
+
+    nights = validate_booking_dates(payload.check_in, payload.check_out)
+
+    with resource_lock(db, "user", user_id), resource_lock(db, "room", payload.room_id):
+        room = lock_room(db, payload.room_id)
+        if room.status != "AVAILABLE":
+            raise AppError(409, "BOOKING_ROOM_CONFLICT", "Phòng hiện đang bảo trì, không thể đặt")
+
+        assert_no_overlap(db, room.id, payload.check_in, payload.check_out)
+
+        unit_price = room.room_type.base_price
+        is_vip_room = room.room_type.required_staff_count == 2
+
+        if payload.use_vip_reward:
+            discount_percent = (
+                VIP_REWARD_DISCOUNT_VIP_ROOM if is_vip_room else VIP_REWARD_DISCOUNT_NORMAL_ROOM
+            )
+        else:
+            discount_percent = TIER_DISCOUNTS.get(user_tier, 0)
+        final_price = _calc_price(unit_price, nights, discount_percent)
+
+        if payload.use_vip_reward:
+            res_vip = db.execute(
+                update(User)
+                .where(
+                    User.id == user_id,
+                    User.member_tier == "VIP",
+                    User.vip_reward_count > 0,
+                )
+                .values(vip_reward_count=User.vip_reward_count - 1)
+            )
+            if res_vip.rowcount == 0:
+                db.rollback()
+                raise AppError(400, "VIP_REWARD_NOT_AVAILABLE", "Không còn lượt ưu đãi VIP khả dụng")
+
+        is_wallet = payload.payment_source == "WALLET"
+        now = now_local()
+        if is_wallet and final_price > Decimal("0.00"):
+            res_wallet = db.execute(
+                update(User)
+                .where(User.id == user_id, User.wallet_balance >= final_price)
+                .values(wallet_balance=User.wallet_balance - final_price)
+            )
+            if res_wallet.rowcount == 0:
+                db.rollback()
+                raise AppError(400, "WALLET_INSUFFICIENT_BALANCE", "Số dư ví không đủ để thanh toán")
+
+        booking = Booking(
+            booking_code=generate_booking_code(),
+            user_id=user_id,
+            room_id=room.id,
+            note=payload.note,
+            check_in=payload.check_in,
+            check_out=payload.check_out,
+            unit_price=unit_price,
+            discount_percent=discount_percent,
+            is_vip_reward_applied=payload.use_vip_reward,
+            final_price=final_price,
+            payment_source=payload.payment_source,
+            paid_amount=final_price if is_wallet else Decimal("0.00"),
+            paid_at=now if is_wallet else None,
+            status="CONFIRMED" if is_wallet else "PENDING",
+        )
+        db.add(booking)
+        try:
+            db.flush()
+            if is_wallet and final_price > Decimal("0.00"):
+                db.add(
+                    WalletTransaction(
+                        tx_code=generate_tx_code("PAY"),
+                        user_id=user_id,
+                        booking_id=booking.id,
+                        type="BOOKING_PAYMENT",
+                        amount=final_price,
+                        status="COMPLETED",
+                        approved_at=now,
+                    )
+                )
+            db.commit()
+        except IntegrityError as exc:
+            db.rollback()
+            if is_booking_overlap_integrity_error(exc):
+                raise AppError(
+                    409,
+                    "BOOKING_ROOM_CONFLICT",
+                    "Phòng đã có đơn đặt giữ chỗ trùng khoảng ngày",
+                )
+            raise AppError(409, "BOOKING_ROOM_CONFLICT", "Không thể tạo đơn do xung đột dữ liệu đặt phòng")
         booking_id = booking.id
 
     return load_booking(db, booking_id)
