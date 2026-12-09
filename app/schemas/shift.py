@@ -1,9 +1,9 @@
 from datetime import date, datetime
 from typing import Literal
+from app.schemas.common import CamelModel, MetaSchema
 
 from pydantic import Field
 
-from app.schemas.common import CamelModel
 
 ShiftType = Literal["MORNING", "AFTERNOON", "NIGHT"]
 
@@ -24,3 +24,7 @@ class ShiftAssignmentResponse(CamelModel):
     work_date: date
     shift_type: str
     created_at: datetime | None = None
+
+class ShiftAssignmentListResponse(CamelModel):
+    data: list[ShiftAssignmentResponse]
+    meta: MetaSchema
