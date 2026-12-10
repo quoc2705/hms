@@ -14,6 +14,21 @@ import app.models  # noqa: F401 - ensure all 9 ORM models are registered on Base
 
 logger = logging.getLogger("hms.lifecycle")
 
+OPENAPI_DESCRIPTION = """
+Hệ thống Quản lý Khách sạn **Tre Xanh Sanctuary (HMS)** xây dựng bằng **FastAPI + SQLAlchemy 2.0 + Alembic + PostgreSQL**.
+
+### Quy ước chung (Tab 2 — Tài liệu API)
+- **Tiền tố đường dẫn:** `/api/v1`
+- **Xác thực:** Header `Authorization: Bearer <accessToken>` (JWT payload chỉ gồm `sub` và `exp`, kiểm tra trạng thái `LOCKED` từ DB mỗi request).
+- **Phân trang đồng nhất:** `page` (bắt đầu từ `1`), `size` (mặc định `20`, tối đa `100`), trả kèm khối `meta: { page, size, total, totalPages }`.
+- **Định dạng lỗi tập trung:** `{ statusCode, errorCode, message, timestamp, path }` sinh bởi `app.exception_handler`.
+- **Múi giờ nghiệp vụ:** `Asia/Ho_Chi_Minh` (`today_local()`).
+- **Bảo mật CCCD:** Mã hóa `AES-256-GCM` (nonce ngẫu nhiên) + băm tra cứu `HMAC-SHA256`; không bao giờ lộ CCCD gốc hoặc `password_hash` trong response/log.
+
+### Danh mục mã lỗi chuẩn hóa (`errorCode`)
+`AUTH_INVALID_CREDENTIALS` (401) · `USER_ACCOUNT_LOCKED` (403) · `FORBIDDEN` / `AUTH_FORBIDDEN` (403) · `USER_KYC_INCOMPLETE` (400) · `EMAIL_ALREADY_EXISTS` (409) · `CCCD_ALREADY_EXISTS` (409) · `INVALID_OLD_PASSWORD` (400) · `WALLET_INSUFFICIENT_BALANCE` (400) · `VIP_REWARD_NOT_AVAILABLE` (400) · `VIP_REWARD_REQUIRES_WALLET` (400) · `BOOKING_DATE_INVALID` (400) · `BOOKING_ROOM_CONFLICT` (409) · `BOOKING_CCCD_MISMATCH` (403) · `BOOKING_EXPIRED` (409) · `BOOKING_INVALID_TRANSITION` (409) · `CHECKIN_DATE_INVALID` (400) · `CANNOT_LOCK_SELF` (400) · `SHIFT_TARGET_NOT_STAFF` (400) · `SHIFT_DUPLICATE` (409) · `SHIFT_CAPACITY_EXCEEDED` (409) · `DEPOSIT_ALREADY_PROCESSED` (409) · `RESOURCE_NOT_FOUND` (404) · `RESOURCE_IN_USE` (409) · `VALIDATION_ERROR` (400)
+"""
+
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
@@ -30,8 +45,8 @@ async def lifespan(_app: FastAPI):
 def create_app() -> FastAPI:
     app = FastAPI(
         title=settings.APP_NAME,
-        description="Hotel Management System (HMS) — FastAPI + SQLAlchemy 2.0 + Alembic",
-        version="1.0.0",
+        description=OPENAPI_DESCRIPTION.strip(),
+        version="1.1.0",
         docs_url="/docs",
         redoc_url="/redoc",
         lifespan=lifespan,
@@ -49,7 +64,7 @@ def create_app() -> FastAPI:
     register_exception_handlers(app)
     app.include_router(api_v1_router)
 
-    @app.get("/api/v1/health", tags=["Health"])
+    @app.get("/api/v1/health", tags=["Health"], summary="Kiểm tra sức khỏe ứng dụng & kết nối CSDL")
     def health_check():
         db_ok = check_db_connection()
         return JSONResponse(

@@ -1,3 +1,4 @@
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 
 from sqlalchemy import func, select, update
@@ -20,8 +21,14 @@ def admin_list_deposits(
     db: Session,
     pagination: PaginationParams,
     status: str | None = None,
+    user_id: int | None = None,
+    from_date: date | None = None,
+    to_date: date | None = None,
     sort: str | None = None,
 ) -> dict:
+    if from_date and to_date and from_date > to_date:
+        raise AppError(400, "VALIDATION_ERROR", "fromDate không được lớn hơn toDate")
+
     stmt = (
         select(WalletTransaction)
         .options(joinedload(WalletTransaction.user))
@@ -29,6 +36,14 @@ def admin_list_deposits(
     )
     if status:
         stmt = stmt.where(WalletTransaction.status == status)
+    if user_id is not None:
+        stmt = stmt.where(WalletTransaction.user_id == user_id)
+    if from_date is not None:
+        stmt = stmt.where(WalletTransaction.created_at >= datetime.combine(from_date, time.min))
+    if to_date is not None:
+        stmt = stmt.where(
+            WalletTransaction.created_at < datetime.combine(to_date + timedelta(days=1), time.min)
+        )
 
     total = db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
     order_col = parse_sort(
