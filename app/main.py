@@ -1,8 +1,10 @@
 from contextlib import asynccontextmanager
 import logging
 from pathlib import Path
+import time
+import uuid
 
-from fastapi import FastAPI, status
+from fastapi import FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
@@ -13,6 +15,7 @@ from app.core.exceptions import register_exception_handlers
 import app.models  # noqa: F401 - ensure all 9 ORM models are registered on Base.metadata
 
 logger = logging.getLogger("hms.lifecycle")
+req_logger = logging.getLogger("hms.http")
 
 OPENAPI_DESCRIPTION = """
 Hệ thống Quản lý Khách sạn **Tre Xanh Sanctuary (HMS)** xây dựng bằng **FastAPI + SQLAlchemy 2.0 + Alembic + PostgreSQL**.
@@ -60,6 +63,30 @@ def create_app() -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+
+    @app.middleware("http")
+    async def request_logging_and_security_headers(request: Request, call_next):
+        """Attach correlation ID, timing header, and basic security headers without logging PII."""
+        correlation_id = request.headers.get("X-Correlation-ID") or uuid.uuid4().hex[:12]
+        start = time.perf_counter()
+        response = await call_next(request)
+        elapsed_ms = round((time.perf_counter() - start) * 1000, 2)
+
+        response.headers["X-Correlation-ID"] = correlation_id
+        response.headers["X-Process-Time-Ms"] = str(elapsed_ms)
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+
+        req_logger.info(
+            "cid=%s method=%s path=%s status=%s duration_ms=%s",
+            correlation_id,
+            request.method,
+            request.url.path,
+            response.status_code,
+            elapsed_ms,
+        )
+        return response
 
     register_exception_handlers(app)
     app.include_router(api_v1_router)
