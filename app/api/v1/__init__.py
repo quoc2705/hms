@@ -8,16 +8,18 @@ from app.api.v1 import (
     rooms,
     rooms_admin,
     shifts,
+    staff_bookings,
     users,
+    users_admin,
     wallet,
     wallet_admin,
-    staff_bookings
 )
 
 api_v1_router = APIRouter(prefix="/api/v1")
 
 api_v1_router.include_router(auth.router)
 api_v1_router.include_router(users.router)
+api_v1_router.include_router(users_admin.router)
 api_v1_router.include_router(wallet.router)
 api_v1_router.include_router(wallet_admin.router)
 api_v1_router.include_router(room_types.router)

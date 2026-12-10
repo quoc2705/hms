@@ -1,9 +1,11 @@
 import re
 from datetime import datetime
 from decimal import Decimal
-from pydantic import Field, field_validator
+from typing import Literal
 
-from app.schemas.common import CamelModel
+from pydantic import Field, field_validator, model_validator
+
+from app.schemas.common import CamelModel, MetaSchema
 
 PHONE_RE = re.compile(r"^\d{10}$")
 CCCD_RE = re.compile(r"^\d{12}$")
@@ -55,3 +57,25 @@ class UpdateProfileRequest(CamelModel):
 class ChangePasswordRequest(CamelModel):
     old_password: str = Field(..., min_length=1)
     new_password: str = Field(..., min_length=6, max_length=128)
+
+
+class AdminUserUpdateRequest(CamelModel):
+    """API-025 (A02): Admin lock/unlock account or change role between USER and STAFF."""
+
+    status: Literal["ACTIVE", "LOCKED"] | None = Field(
+        default=None, description="Trạng thái tài khoản (ACTIVE | LOCKED)"
+    )
+    role: Literal["USER", "STAFF"] | None = Field(
+        default=None, description="Cấp hoặc thu hồi quyền STAFF (USER | STAFF)"
+    )
+
+    @model_validator(mode="after")
+    def validate_non_empty(self):
+        if self.status is None and self.role is None:
+            raise ValueError("Cần cung cấp ít nhất một trường: status hoặc role")
+        return self
+
+
+class AdminUserListResponse(CamelModel):
+    data: list[UserProfileResponse]
+    meta: MetaSchema
