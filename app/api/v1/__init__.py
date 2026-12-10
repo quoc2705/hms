@@ -9,6 +9,7 @@ from app.api.v1 import (
     rooms_admin,
     shifts,
     staff_bookings,
+    statistics,
     users,
     users_admin,
     wallet,
@@ -29,3 +30,4 @@ api_v1_router.include_router(rooms_admin.router)
 api_v1_router.include_router(bookings.router)
 api_v1_router.include_router(shifts.router)
 api_v1_router.include_router(staff_bookings.router)
+api_v1_router.include_router(statistics.router)
