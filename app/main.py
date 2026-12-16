@@ -6,10 +6,11 @@ import uuid
 
 from fastapi import FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 
 from app.api.v1 import api_v1_router
-from app.core.config import settings
+from app.core.config import BASE_DIR, settings
 from app.core.database import check_db_connection, engine
 from app.core.exceptions import register_exception_handlers
 import app.models  # noqa: F401 - ensure all 9 ORM models are registered on Base.metadata
@@ -90,6 +91,18 @@ def create_app() -> FastAPI:
 
     register_exception_handlers(app)
     app.include_router(api_v1_router)
+
+    uploads_dir = Path(settings.UPLOAD_DIR)
+    uploads_dir.mkdir(parents=True, exist_ok=True)
+    app.mount("/uploads", StaticFiles(directory=str(uploads_dir)), name="uploads")
+
+    static_dir = BASE_DIR / "static"
+    if static_dir.exists():
+        app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
+
+        @app.get("/", include_in_schema=False)
+        def serve_web_ui():
+            return FileResponse(static_dir / "index.html")
 
     @app.get("/api/v1/health", tags=["Health"], summary="Kiểm tra sức khỏe ứng dụng & kết nối CSDL")
     def health_check():

@@ -14,7 +14,7 @@ class RegisterRequest(CamelModel):
     password: str = Field(..., min_length=6, max_length=128)
     full_name: str = Field(..., min_length=2, max_length=100)
     phone: str = Field(..., description="Số điện thoại đúng 10 chữ số")
-    cccd: str = Field(..., description="Số CCCD đúng 12 chữ số")
+    cccd: str | None = Field(default=None, description="Số CCCD 12 chữ số (tùy chọn khi đăng ký)")
 
     @field_validator("phone")
     @classmethod
@@ -25,10 +25,15 @@ class RegisterRequest(CamelModel):
 
     @field_validator("cccd")
     @classmethod
-    def validate_cccd(cls, v: str) -> str:
-        if not CCCD_RE.match(v.strip()):
+    def validate_cccd(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        cleaned = v.strip()
+        if not cleaned:
+            return None
+        if not CCCD_RE.match(cleaned):
             raise ValueError("CCCD phải gồm đúng 12 chữ số")
-        return v.strip()
+        return cleaned
 
 
 class LoginRequest(CamelModel):

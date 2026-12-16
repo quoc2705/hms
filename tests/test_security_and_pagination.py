@@ -40,12 +40,24 @@ def test_crypto_jwt_security_headers_and_openapi_sync(client):
     assert health.headers.get("X-Content-Type-Options") == "nosniff"
     assert health.headers.get("X-Frame-Options") == "DENY"
 
-    # 5. OpenAPI /docs & /openapi.json synced with Issue #24 & #25 endpoints (#26)
+    # 5. OpenAPI /docs & /openapi.json synced with all 43 issues endpoints (#26)
     spec = client.get("/openapi.json").json()
     paths = spec["paths"]
-    assert "/api/v1/admin/users" in paths
-    assert "/api/v1/admin/users/{user_id}" in paths
-    assert "/api/v1/admin/statistics/revenue" in paths
+    for required_path in (
+        "/api/v1/admin/users",
+        "/api/v1/admin/users/{user_id}",
+        "/api/v1/admin/statistics/revenue",
+        "/api/v1/admin/bookings",
+        "/api/v1/admin/bookings/{booking_id}",
+        "/api/v1/admin/bookings/{booking_id}/approve",
+        "/api/v1/admin/bookings/{booking_id}/reject",
+        "/api/v1/complaints/on-duty-staff",
+        "/api/v1/complaints",
+        "/api/v1/complaints/me",
+        "/api/v1/admin/complaints",
+        "/api/v1/admin/complaints/{complaint_id}/resolve",
+    ):
+        assert required_path in paths, f"Missing from OpenAPI: {required_path}"
     assert "ErrorResponse" in spec["components"]["schemas"]
 
 
@@ -61,9 +73,12 @@ def test_uniform_pagination_meta_and_validation_across_all_list_endpoints(client
         ("/api/v1/rooms", None),
         ("/api/v1/admin/rooms", auth_header(admin)),
         ("/api/v1/admin/users", auth_header(admin)),
+        ("/api/v1/admin/bookings", auth_header(admin)),
+        ("/api/v1/admin/complaints", auth_header(admin)),
         ("/api/v1/admin/wallet/deposits", auth_header(admin)),
         ("/api/v1/admin/shifts", auth_header(admin)),
         ("/api/v1/bookings/me", auth_header(user)),
+        ("/api/v1/complaints/me", auth_header(user)),
         ("/api/v1/wallet/transactions", auth_header(user)),
         ("/api/v1/staff/shifts/me", auth_header(staff)),
     ]

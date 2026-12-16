@@ -1,0 +1,676 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tre Xanh Sanctuary — Nghỉ dưỡng giữa rừng trúc</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/styles.css?v=20261216" />
+</head>
+<body>
+  <!-- Sticky Navigation -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand" onclick="goRoleHome()">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#1f4f38" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 22V2" />
+            <path d="M9.5 16h5" />
+            <path d="M9.5 9h5" />
+            <path d="M12 13c3.5-1 5.5-3 6-5.5-2.6.3-4.7 1.8-6 4.2" fill="#95d5b2" />
+            <path d="M12 18c-3.5-1-5.5-3-6-5.5 2.6.3 4.7 1.8 6 4.2" fill="#95d5b2" />
+          </svg>
+        </div>
+        <div>
+          <div class="brand-title">Tre Xanh Sanctuary</div>
+          <div class="brand-sub">Boutique Bamboo Resort &amp; Hotel</div>
+        </div>
+      </div>
+
+      <nav class="nav-pills" aria-label="Điều hướng chính">
+        <button class="nav-btn active" data-view="explore" id="navExplore" onclick="switchView('explore')">Phòng</button>
+        <button class="nav-btn hidden" data-view="member" id="navMember" onclick="switchView('member')">Tài khoản &amp; Ví</button>
+        <button class="nav-btn hidden" data-view="complaints" id="navComplaints" onclick="switchView('complaints')">Khiếu nại</button>
+        <button class="nav-btn hidden" data-view="staff" id="navStaff" onclick="switchView('staff')">Quầy Lễ tân</button>
+        <button class="nav-btn hidden" data-view="admin" id="navAdmin" onclick="switchView('admin')">Quản trị</button>
+      </nav>
+
+      <div class="topbar-actions">
+        <div id="authHeaderSlot">
+          <button class="btn btn-primary btn-sm" onclick="openAuthModal('login')">Đăng nhập</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- ==================== VIEW 1: CLEAN LANDING (ROOMS ONLY) ==================== -->
+    <section id="view-explore" class="view-section">
+      <div class="hero">
+        <div class="hero-visual">
+          <div class="hero-content">
+            <h1>Tre Xanh Sanctuary</h1>
+            <p>Không gian nghỉ dưỡng thanh tĩnh giữa rừng trúc xanh.</p>
+          </div>
+        </div>
+
+        <form class="search-panel" id="roomSearchForm" onsubmit="event.preventDefault(); loadPublicRooms();">
+          <div class="form-grid">
+            <div class="field">
+              <label for="searchCheckIn">Ngày nhận</label>
+              <input type="date" id="searchCheckIn" />
+            </div>
+            <div class="field">
+              <label for="searchCheckOut">Ngày trả</label>
+              <input type="date" id="searchCheckOut" />
+            </div>
+            <div class="field">
+              <label for="searchRoomType">Loại phòng</label>
+              <select id="searchRoomType">
+                <option value="">Tất cả loại phòng</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="searchMaxPrice">Giá tối đa (VND)</label>
+              <input type="number" id="searchMaxPrice" min="0" step="any" placeholder="VD: 2000000" />
+            </div>
+            <div class="field" style="display:flex;flex-direction:row;gap:8px;">
+              <button type="submit" class="btn btn-primary" style="flex:1;">Tìm phòng</button>
+              <button type="button" class="btn btn-outline" onclick="resetRoomSearch()">Đặt lại</button>
+            </div>
+          </div>
+        </form>
+      </div>
+
+      <div class="section-head">
+        <div>
+          <h2>Danh sách phòng</h2>
+          <p id="roomsCountText">Đang tải…</p>
+        </div>
+      </div>
+
+      <div class="grid-3" id="publicRoomsGrid"></div>
+    </section>
+
+    <!-- ==================== VIEW 2: COMPLAINTS (USER) ==================== -->
+    <section id="view-complaints" class="view-section hidden">
+      <div class="section-head">
+        <div>
+          <h2>Gửi &amp; Theo dõi Khiếu nại</h2>
+          <p>Áp dụng cho đơn đang lưu trú hoặc đã trả phòng trong vòng 48 giờ.</p>
+        </div>
+      </div>
+      <div class="grid-2">
+        <div class="card">
+          <h3 style="margin-bottom: 12px;">Gửi phiếu khiếu nại mới</h3>
+          <form onsubmit="submitComplaint(event)">
+            <div class="form-grid" style="margin-bottom: 10px;">
+              <div class="field">
+                <label>Mã đơn đặt phòng *</label>
+                <input type="text" id="cmpBookingCode" placeholder="Nhập mã đơn của bạn" required />
+              </div>
+              <div class="field">
+                <label>Đối tượng khiếu nại *</label>
+                <select id="cmpTargetType" onchange="toggleComplaintStaffSection()">
+                  <option value="ROOM">Phòng nghỉ (ROOM)</option>
+                  <option value="RECEPTIONIST">Lễ tân (RECEPTIONIST)</option>
+                  <option value="STAFF">Nhân viên buồng phòng (STAFF)</option>
+                </select>
+              </div>
+            </div>
+            <div class="field hidden" id="cmpLookupBtnWrap" style="margin-bottom: 10px;">
+              <button type="button" class="btn btn-soft btn-sm" onclick="lookupComplaintOnDutyStaff()">Tìm nhân sự trực ca theo đơn</button>
+            </div>
+            <div class="field hidden" id="cmpStaffSelectWrap" style="margin-bottom: 10px;">
+              <label>Chọn nhân sự trực trong khoảng lưu trú *</label>
+              <select id="cmpTargetStaffId">
+                <option value="">— Bấm nút trên để tải danh sách nhân sự —</option>
+              </select>
+            </div>
+            <div class="field" style="margin-bottom: 14px;">
+              <label>Nội dung khiếu nại (tối thiểu 5 ký tự) *</label>
+              <textarea id="cmpReason" rows="3" minlength="5" placeholder="Mô tả chi tiết vấn đề bạn gặp phải…" required></textarea>
+            </div>
+            <button type="submit" class="btn btn-primary">Gửi khiếu nại</button>
+          </form>
+        </div>
+
+        <div class="card" id="myComplaintsCard">
+          <div class="section-head" style="margin-bottom: 12px;">
+            <h3 style="font-size: 1.1rem;">Khiếu nại của tôi</h3>
+            <button class="btn btn-soft btn-sm" onclick="loadMyComplaints()">Làm mới</button>
+          </div>
+          <div id="myComplaintsWrap"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 3: MEMBER PROFILE, WALLET & BOOKINGS ==================== -->
+    <section id="view-member" class="view-section hidden">
+      <div id="memberContent">
+        <div class="section-head">
+          <div>
+            <h2 id="memberViewTitle">Tài khoản &amp; Ví điện tử</h2>
+            <p id="memberGreeting"></p>
+          </div>
+          <button class="btn btn-soft btn-sm" onclick="refreshMemberData()">Làm mới</button>
+        </div>
+
+        <div class="kpi-grid" id="memberKpiGrid"></div>
+
+        <div class="subtabs" id="memberSubtabs">
+          <button class="subtab active" data-mtab="bookings" id="mtabBtnBookings" onclick="switchMemberTab('bookings')">Đơn đặt phòng</button>
+          <button class="subtab" data-mtab="wallet" id="mtabBtnWallet" onclick="switchMemberTab('wallet')">Ví &amp; Nạp VietQR</button>
+          <button class="subtab" data-mtab="profile" id="mtabBtnProfile" onclick="switchMemberTab('profile')">Hồ sơ &amp; Mật khẩu</button>
+        </div>
+
+        <!-- Subtab: My Bookings -->
+        <div id="mtab-bookings">
+          <div class="card" style="margin-bottom: 14px;">
+            <div class="form-grid">
+              <div class="field">
+                <label>Trạng thái</label>
+                <select id="myBookingStatus" onchange="loadMyBookings()">
+                  <option value="">Tất cả</option>
+                  <option value="PENDING">Chờ duyệt</option>
+                  <option value="APPROVED">Đã duyệt</option>
+                  <option value="CONFIRMED">Đã xác nhận</option>
+                  <option value="CHECKED_IN">Đang lưu trú</option>
+                  <option value="CHECKED_OUT">Đã trả phòng</option>
+                  <option value="CANCELLED">Đã hủy</option>
+                  <option value="NO_SHOW">No-show</option>
+                </select>
+              </div>
+              <div class="field"><label>Từ ngày</label><input type="date" id="myBookingFrom" onchange="loadMyBookings()" /></div>
+              <div class="field"><label>Đến ngày</label><input type="date" id="myBookingTo" onchange="loadMyBookings()" /></div>
+            </div>
+          </div>
+          <div id="myBookingsTableWrap"></div>
+        </div>
+
+        <!-- Subtab: Wallet & VietQR -->
+        <div id="mtab-wallet" class="hidden">
+          <div class="grid-2" id="walletUserArea">
+            <div class="card">
+              <h3 style="margin-bottom: 8px;">Nạp tiền vào ví qua VietQR</h3>
+              <p class="muted" style="margin-top:0;">
+                Lần nạp thành công đầu tiên từ <strong>3.000.000đ</strong> lên hạng <strong>SILVER (giảm 10%)</strong>,
+                từ <strong>10.000.000đ</strong> lên hạng <strong>VIP (giảm 20%)</strong>.
+              </p>
+              <form id="depositForm" onsubmit="submitDeposit(event)">
+                <div class="field" style="margin-bottom: 10px;">
+                  <label for="depositAmount">Số tiền muốn nạp (VND) *</label>
+                  <input type="number" id="depositAmount" min="1000" step="any" value="3000000" required />
+                </div>
+                <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom: 14px;">
+                  <button type="button" class="btn btn-soft btn-sm" onclick="setDepositAmount(500000)">500.000đ</button>
+                  <button type="button" class="btn btn-soft btn-sm" onclick="setDepositAmount(1000000)">1.000.000đ</button>
+                  <button type="button" class="btn btn-soft btn-sm" onclick="setDepositAmount(3000000)">3.000.000đ</button>
+                  <button type="button" class="btn btn-soft btn-sm" onclick="setDepositAmount(10000000)">10.000.000đ</button>
+                </div>
+                <button type="submit" class="btn btn-primary" id="depositSubmitBtn">Tạo mã VietQR nạp tiền</button>
+              </form>
+              <div id="depositQrResult" class="hidden"></div>
+            </div>
+
+            <div class="card">
+              <div class="section-head" style="margin-bottom: 12px;">
+                <h3 style="font-size:1.1rem;">Lịch sử giao dịch ví</h3>
+                <select id="walletTxTypeFilter" onchange="loadWalletTransactions()" style="padding:6px 10px;border-radius:8px;border:1px solid var(--border-mid);">
+                  <option value="">Tất cả loại</option>
+                  <option value="DEPOSIT">Nạp tiền</option>
+                  <option value="BOOKING_PAYMENT">Thanh toán phòng</option>
+                  <option value="REFUND">Hoàn tiền</option>
+                </select>
+              </div>
+              <div id="walletTxTableWrap"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Subtab: Profile & Password -->
+        <div id="mtab-profile" class="hidden">
+          <div class="grid-2">
+            <div class="card">
+              <h3 style="margin-bottom: 12px;">Cập nhật hồ sơ cá nhân</h3>
+              <form onsubmit="submitProfileUpdate(event)">
+                <div class="avatar-upload-row">
+                  <img
+                    id="profAvatarPreview"
+                    class="avatar-preview"
+                    src="/static/images/avatar-default.svg"
+                    alt="Ảnh đại diện"
+                    onerror="this.src='/static/images/avatar-default.svg'"
+                  />
+                  <div class="avatar-upload-controls">
+                    <label for="profAvatarFile" style="font-size:0.82rem;font-weight:600;color:var(--green-900);">Ảnh đại diện</label>
+                    <input type="file" id="profAvatarFile" accept="image/jpeg,image/png,image/webp" onchange="previewProfileAvatar(event)" />
+                    <div class="avatar-upload-actions">
+                      <button type="button" class="btn btn-soft btn-sm" id="uploadAvatarBtn" onclick="uploadProfileAvatarNow()">Tải ảnh lên</button>
+                      <span class="muted" style="font-size:0.76rem;">JPG, PNG, WEBP — tối đa 5MB</span>
+                    </div>
+                  </div>
+                </div>
+                <div class="field" style="margin-bottom: 10px;"><label>Họ và tên</label><input type="text" id="profFullName" required /></div>
+                <div class="field" style="margin-bottom: 10px;"><label>Số điện thoại (10 số)</label><input type="text" id="profPhone" maxlength="10" placeholder="090xxxxxxx" /></div>
+                <div class="field" style="margin-bottom: 14px;"><label>Số CCCD mới (12 số — bỏ trống nếu giữ nguyên)</label><input type="text" id="profCccd" maxlength="12" placeholder="Nhập 12 số nếu cần cập nhật" /></div>
+                <button type="submit" class="btn btn-primary">Lưu thay đổi</button>
+              </form>
+            </div>
+
+            <div class="card">
+              <h3 style="margin-bottom: 12px;">Đổi mật khẩu</h3>
+              <form onsubmit="submitPasswordChange(event)">
+                <div class="field" style="margin-bottom: 10px;"><label>Mật khẩu hiện tại *</label><input type="password" id="pwdOld" required /></div>
+                <div class="field" style="margin-bottom: 14px;"><label>Mật khẩu mới (tối thiểu 6 ký tự) *</label><input type="password" id="pwdNew" minlength="6" required /></div>
+                <button type="submit" class="btn btn-primary">Cập nhật mật khẩu</button>
+              </form>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 4: STAFF OPERATIONS ==================== -->
+    <section id="view-staff" class="view-section hidden">
+      <div class="section-head">
+        <div>
+          <h2 id="staffViewTitle">Quầy Lễ tân &amp; Ca trực</h2>
+          <p id="staffViewDesc">Tra cứu đơn đặt phòng tại quầy, làm thủ tục nhận phòng, trả phòng và xem lịch ca trực.</p>
+        </div>
+      </div>
+
+      <div class="grid-2" id="staffMainGrid">
+        <div class="card">
+          <h3 style="margin-bottom: 10px;">Tra cứu &amp; Xử lý đơn tại quầy</h3>
+          <form onsubmit="submitStaffLookup(event)">
+            <div class="form-grid">
+              <div class="field"><label>Mã đơn đặt phòng</label><input type="text" id="staffLookupCode" placeholder="Nhập mã đơn" /></div>
+              <div class="field"><label>Hoặc CCCD (12 số)</label><input type="text" id="staffLookupCccd" maxlength="12" placeholder="Nhập số CCCD" /></div>
+              <div class="field"><button type="submit" class="btn btn-primary">Tra cứu</button></div>
+            </div>
+          </form>
+          <div id="staffLookupResults" style="margin-top: 16px;"></div>
+        </div>
+
+        <div class="card" id="staffMyShiftsCard">
+          <div class="section-head" style="margin-bottom: 10px;">
+            <h3 style="font-size: 1.15rem;">Lịch ca trực cá nhân</h3>
+            <button class="btn btn-soft btn-sm" onclick="loadMyShifts()">Làm mới</button>
+          </div>
+          <div class="form-grid" style="margin-bottom: 12px;">
+            <div class="field"><label>Từ ngày</label><input type="date" id="shiftFromDate" onchange="loadMyShifts()" /></div>
+            <div class="field"><label>Đến ngày</label><input type="date" id="shiftToDate" onchange="loadMyShifts()" /></div>
+          </div>
+          <div id="myShiftsWrap"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 5: ADMIN DASHBOARD ==================== -->
+    <section id="view-admin" class="view-section hidden">
+      <div class="section-head">
+        <div>
+          <h2>Quản trị hệ thống</h2>
+          <p>Duyệt đơn đặt phòng, xử lý khiếu nại, quản lý người dùng, thống kê doanh thu, nạp ví, phân ca và danh mục phòng.</p>
+        </div>
+      </div>
+
+      <div class="subtabs">
+        <button class="subtab active" data-atab="bookings" onclick="switchAdminTab('bookings')">Đơn đặt phòng</button>
+        <button class="subtab" data-atab="complaints" onclick="switchAdminTab('complaints')">Khiếu nại</button>
+        <button class="subtab" data-atab="deposits" onclick="switchAdminTab('deposits')">Duyệt nạp ví</button>
+        <button class="subtab" data-atab="users" onclick="switchAdminTab('users')">Người dùng &amp; Nhân viên</button>
+        <button class="subtab" data-atab="stats" onclick="switchAdminTab('stats')">Thống kê doanh thu</button>
+        <button class="subtab" data-atab="shifts" onclick="switchAdminTab('shifts')">Phân ca trực</button>
+        <button class="subtab" data-atab="rooms" onclick="switchAdminTab('rooms')">Phòng</button>
+        <button class="subtab" data-atab="catalog" onclick="switchAdminTab('catalog')">Loại phòng &amp; Tiện nghi</button>
+      </div>
+
+      <!-- Admin: Bookings -->
+      <div id="atab-bookings">
+        <div class="card">
+          <div class="section-head">
+            <h3 style="font-size: 1.1rem;">Danh sách &amp; Duyệt đơn đặt phòng</h3>
+            <div style="display:flex; gap:8px;">
+              <select id="adminBookingStatus" onchange="loadAdminBookings()" style="padding:7px 12px;border-radius:999px;border:1px solid var(--border-mid);">
+                <option value="">Tất cả trạng thái</option>
+                <option value="PENDING" selected>Chờ duyệt</option>
+                <option value="APPROVED">Đã duyệt</option>
+                <option value="CONFIRMED">Đã xác nhận</option>
+                <option value="CHECKED_IN">Đang lưu trú</option>
+                <option value="CHECKED_OUT">Đã trả phòng</option>
+                <option value="REJECTED">Từ chối</option>
+                <option value="CANCELLED">Đã hủy</option>
+                <option value="NO_SHOW">No-show</option>
+              </select>
+              <button class="btn btn-soft btn-sm" onclick="loadAdminBookings()">Làm mới</button>
+            </div>
+          </div>
+          <div id="adminBookingsWrap"></div>
+        </div>
+      </div>
+
+      <!-- Admin: Complaints -->
+      <div id="atab-complaints" class="hidden">
+        <div class="card">
+          <div class="section-head">
+            <h3 style="font-size: 1.1rem;">Quản lý &amp; Xử lý Khiếu nại</h3>
+            <div style="display:flex; gap:8px;">
+              <select id="adminComplaintStatus" onchange="loadAdminComplaints()" style="padding:7px 12px;border-radius:999px;border:1px solid var(--border-mid);">
+                <option value="">Tất cả trạng thái</option>
+                <option value="OPEN">Mở mới</option>
+                <option value="IN_PROGRESS">Đang xử lý</option>
+                <option value="RESOLVED">Đã giải quyết</option>
+                <option value="REJECTED">Từ chối</option>
+              </select>
+              <button class="btn btn-soft btn-sm" onclick="loadAdminComplaints()">Làm mới</button>
+            </div>
+          </div>
+          <div id="adminComplaintsWrap"></div>
+        </div>
+      </div>
+
+      <!-- Admin: Deposits -->
+      <div id="atab-deposits" class="hidden">
+        <div class="card">
+          <div class="section-head">
+            <h3 style="font-size: 1.1rem;">Danh sách giao dịch nạp ví</h3>
+            <div style="display:flex; gap:8px;">
+              <select id="adminDepositStatus" onchange="loadAdminDeposits()" style="padding:7px 12px;border-radius:999px;border:1px solid var(--border-mid);">
+                <option value="">Tất cả</option>
+                <option value="PENDING" selected>Chờ duyệt</option>
+                <option value="COMPLETED">Hoàn tất</option>
+                <option value="REJECTED">Từ chối</option>
+              </select>
+              <button class="btn btn-soft btn-sm" onclick="loadAdminDeposits()">Làm mới</button>
+            </div>
+          </div>
+          <div id="adminDepositsWrap"></div>
+        </div>
+      </div>
+
+      <!-- Admin: Users & Staff -->
+      <div id="atab-users" class="hidden">
+        <div class="card">
+          <div class="section-head">
+            <h3 style="font-size: 1.1rem;">Quản lý Người dùng &amp; Nhân viên</h3>
+            <button class="btn btn-soft btn-sm" onclick="loadAdminUsers()">Làm mới</button>
+          </div>
+          <div class="form-grid" style="margin-bottom: 14px;">
+            <div class="field"><label>Tìm kiếm (tên, email, SĐT)</label><input type="text" id="adminUserKeyword" placeholder="Nhập từ khóa…" oninput="loadAdminUsers()" /></div>
+            <div class="field">
+              <label>Vai trò</label>
+              <select id="adminUserRole" onchange="loadAdminUsers()">
+                <option value="">Tất cả</option>
+                <option value="USER">USER</option>
+                <option value="STAFF">STAFF</option>
+                <option value="ADMIN">ADMIN</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>Trạng thái</label>
+              <select id="adminUserStatus" onchange="loadAdminUsers()">
+                <option value="">Tất cả</option>
+                <option value="ACTIVE">Đang hoạt động</option>
+                <option value="LOCKED">Đã khóa</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>Hạng thành viên</label>
+              <select id="adminUserTier" onchange="loadAdminUsers()">
+                <option value="">Tất cả</option>
+                <option value="STANDARD">STANDARD</option>
+                <option value="SILVER">SILVER</option>
+                <option value="VIP">VIP</option>
+              </select>
+            </div>
+          </div>
+          <div id="adminUsersWrap"></div>
+        </div>
+      </div>
+
+      <!-- Admin: Revenue Statistics -->
+      <div id="atab-stats" class="hidden">
+        <div class="card" style="margin-bottom: 16px;">
+          <div class="section-head" style="margin-bottom: 12px;">
+            <h3 style="font-size: 1.1rem;">Báo cáo doanh thu, hiệu suất phòng &amp; khiếu nại</h3>
+          </div>
+          <div class="form-grid">
+            <div class="field"><label>Từ ngày</label><input type="date" id="statsFromDate" /></div>
+            <div class="field"><label>Đến ngày</label><input type="date" id="statsToDate" /></div>
+            <div class="field">
+              <label>Nhóm theo</label>
+              <select id="statsGroupBy">
+                <option value="day">Theo ngày</option>
+                <option value="month">Theo tháng</option>
+              </select>
+            </div>
+            <div class="field"><button class="btn btn-primary" onclick="loadAdminStats()">Xem báo cáo</button></div>
+          </div>
+        </div>
+        <div class="kpi-grid" id="statsKpiGrid"></div>
+        <div class="grid-2" style="margin-bottom: 16px;" id="statsBreakdowns"></div>
+        <div class="card">
+          <h3 style="font-size: 1.05rem; margin-bottom: 12px;">Biến động doanh thu thực tế</h3>
+          <div id="statsSeriesWrap"></div>
+        </div>
+      </div>
+
+      <!-- Admin: Shifts -->
+      <div id="atab-shifts" class="hidden">
+        <div class="grid-2">
+          <div class="card">
+            <h3 style="margin-bottom: 12px;">Phân công ca trực mới</h3>
+            <form onsubmit="submitAdminShift(event)">
+              <div class="field" style="margin-bottom: 10px;">
+                <label>Nhân viên (STAFF) *</label>
+                <select id="shiftStaffId" required></select>
+              </div>
+              <div class="field" style="margin-bottom: 10px;">
+                <label>Phòng phụ trách (để trống nếu là ca Lễ tân)</label>
+                <select id="shiftRoomId">
+                  <option value="">— Ca Lễ tân —</option>
+                </select>
+              </div>
+              <div class="form-grid" style="margin-bottom: 14px;">
+                <div class="field"><label>Ngày trực *</label><input type="date" id="shiftWorkDate" required /></div>
+                <div class="field">
+                  <label>Ca trực *</label>
+                  <select id="shiftType">
+                    <option value="MORNING">Ca Sáng</option>
+                    <option value="AFTERNOON">Ca Chiều</option>
+                    <option value="NIGHT">Ca Đêm</option>
+                  </select>
+                </div>
+              </div>
+              <button type="submit" class="btn btn-primary">Phân công ca</button>
+            </form>
+          </div>
+
+          <div class="card">
+            <div class="section-head" style="margin-bottom: 12px;">
+              <h3 style="font-size: 1.1rem;">Danh sách ca trực</h3>
+              <button class="btn btn-soft btn-sm" onclick="loadAdminShifts()">Làm mới</button>
+            </div>
+            <div id="adminShiftsWrap"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Admin: Rooms -->
+      <div id="atab-rooms" class="hidden">
+        <div class="grid-2">
+          <div class="card">
+            <h3 style="margin-bottom: 12px;">Thêm phòng mới</h3>
+            <form onsubmit="submitAdminCreateRoom(event)">
+              <div class="form-grid" style="margin-bottom: 10px;">
+                <div class="field"><label>Số phòng *</label><input type="text" id="newRoomNumber" placeholder="VD: 205" required /></div>
+                <div class="field"><label>Tầng *</label><input type="number" id="newRoomFloor" min="1" value="2" required /></div>
+              </div>
+              <div class="form-grid" style="margin-bottom: 10px;">
+                <div class="field"><label>Loại phòng *</label><select id="newRoomTypeId" required></select></div>
+                <div class="field">
+                  <label>Trạng thái</label>
+                  <select id="newRoomStatus">
+                    <option value="AVAILABLE">Sẵn sàng</option>
+                    <option value="MAINTENANCE">Bảo trì</option>
+                  </select>
+                </div>
+              </div>
+              <div class="field" style="margin-bottom: 10px;"><label>Mô tả</label><textarea id="newRoomDesc" rows="2" placeholder="Hướng vườn tre…"></textarea></div>
+              <div class="field" style="margin-bottom: 14px;">
+                <label>Tiện nghi phòng</label>
+                <div class="amenity-chips" id="newRoomAmenityChips"></div>
+              </div>
+              <button type="submit" class="btn btn-primary">Tạo phòng</button>
+            </form>
+          </div>
+
+          <div class="card">
+            <div class="section-head" style="margin-bottom: 12px;">
+              <h3 style="font-size: 1.1rem;">Toàn bộ phòng</h3>
+              <button class="btn btn-soft btn-sm" onclick="loadAdminRooms()">Làm mới</button>
+            </div>
+            <div id="adminRoomsWrap"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Admin: Room Types & Amenities -->
+      <div id="atab-catalog" class="hidden">
+        <div class="grid-2">
+          <div class="card">
+            <h3 style="margin-bottom: 12px;">Quản lý Loại phòng</h3>
+            <form onsubmit="submitAdminCreateRoomType(event)" style="margin-bottom: 16px;">
+              <div class="form-grid" style="margin-bottom: 10px;">
+                <div class="field"><label>Tên loại phòng *</label><input type="text" id="rtName" placeholder="VD: Suite Rừng Trúc" required /></div>
+                <div class="field"><label>Giá/đêm (VND) *</label><input type="number" id="rtBasePrice" min="1000" step="any" value="2200000" required /></div>
+              </div>
+              <div class="form-grid" style="margin-bottom: 10px;">
+                <div class="field"><label>Khách tối đa *</label><input type="number" id="rtMaxGuests" min="1" max="20" value="2" required /></div>
+                <div class="field"><label>Diện tích (m²)</label><input type="number" id="rtAreaSqm" min="10" step="any" value="45" /></div>
+                <div class="field">
+                  <label>Định mức NV/ca *</label>
+                  <select id="rtStaffCount">
+                    <option value="1">1 NV (Phòng thường)</option>
+                    <option value="2">2 NV (Phòng VIP)</option>
+                  </select>
+                </div>
+              </div>
+              <div class="field" style="margin-bottom: 12px;"><label>Mô tả</label><input type="text" id="rtDesc" /></div>
+              <button type="submit" class="btn btn-primary btn-sm">Thêm loại phòng</button>
+            </form>
+            <div id="adminRoomTypesWrap"></div>
+          </div>
+
+          <div class="card">
+            <h3 style="margin-bottom: 12px;">Quản lý Tiện nghi</h3>
+            <form onsubmit="submitAdminCreateAmenity(event)" style="margin-bottom: 16px;">
+              <div class="form-grid" style="margin-bottom: 10px;">
+                <div class="field"><label>Tên tiện nghi *</label><input type="text" id="amName" placeholder="VD: Máy lọc không khí" required /></div>
+                <div class="field"><label>Biểu tượng</label><input type="text" id="amIcon" placeholder="VD: breeze" /></div>
+              </div>
+              <div class="field" style="margin-bottom: 12px;"><label>Mô tả</label><input type="text" id="amDesc" /></div>
+              <button type="submit" class="btn btn-primary btn-sm">Thêm tiện nghi</button>
+            </form>
+            <div id="adminAmenitiesWrap"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    🎋 <strong>Tre Xanh Sanctuary</strong> — Nghỉ dưỡng an yên giữa rừng trúc xanh
+  </footer>
+
+  <!-- ==================== MODAL: AUTH ==================== -->
+  <div class="modal-backdrop" id="authModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="authModalTitle">Đăng nhập</h3>
+        <button class="modal-close" onclick="closeModal('authModal')">&times;</button>
+      </div>
+      <p id="authBookingHint" class="muted hidden" style="margin:0 0 12px;color:var(--green-800);font-weight:600;">
+        Vui lòng đăng nhập tài khoản thành viên để tiếp tục đặt phòng.
+      </p>
+      <div class="subtabs" style="margin-bottom: 14px;">
+        <button class="subtab active" id="tabLoginBtn" onclick="switchAuthTab('login')">Đăng nhập</button>
+        <button class="subtab" id="tabRegisterBtn" onclick="switchAuthTab('register')">Đăng ký thành viên</button>
+      </div>
+
+      <form id="loginForm" onsubmit="submitLogin(event)">
+        <div class="field" style="margin-bottom: 10px;">
+          <label>Email *</label>
+          <input type="email" id="loginEmail" placeholder="Nhập email của bạn" required />
+        </div>
+        <div class="field" style="margin-bottom: 16px;">
+          <label>Mật khẩu *</label>
+          <input type="password" id="loginPassword" placeholder="Nhập mật khẩu" required />
+        </div>
+        <button type="submit" class="btn btn-primary" style="width:100%;">Đăng nhập</button>
+      </form>
+
+      <form id="registerForm" class="hidden" onsubmit="submitRegister(event)">
+        <div class="field" style="margin-bottom: 10px;"><label>Họ và tên *</label><input type="text" id="regFullName" required /></div>
+        <div class="field" style="margin-bottom: 10px;"><label>Email *</label><input type="email" id="regEmail" required /></div>
+        <div class="field" style="margin-bottom: 10px;"><label>Số điện thoại (10 số) *</label><input type="text" id="regPhone" maxlength="10" required /></div>
+        <div class="field" style="margin-bottom: 16px;"><label>Mật khẩu (tối thiểu 6 ký tự) *</label><input type="password" id="regPassword" minlength="6" required /></div>
+        <button type="submit" class="btn btn-primary" style="width:100%;">Tạo tài khoản</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: ROOM DETAIL & AVAILABILITY ==================== -->
+  <div class="modal-backdrop" id="roomDetailModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="rdTitle">Chi tiết phòng</h3>
+        <button class="modal-close" onclick="closeModal('roomDetailModal')">&times;</button>
+      </div>
+      <div id="rdBody"></div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: BOOKING (MEMBER) ==================== -->
+  <div class="modal-backdrop" id="bookingModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="bkModalTitle">Đặt phòng</h3>
+        <button class="modal-close" onclick="closeModal('bookingModal')">&times;</button>
+      </div>
+      <div id="bkModalBody"></div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: STAFF CHECK-IN ==================== -->
+  <div class="modal-backdrop" id="checkInModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h3>Xác nhận Check-in tại quầy</h3>
+        <button class="modal-close" onclick="closeModal('checkInModal')">&times;</button>
+      </div>
+      <form onsubmit="submitStaffCheckIn(event)">
+        <input type="hidden" id="ciBookingId" />
+        <p id="ciBookingSummary" class="muted"></p>
+        <div class="field" style="margin-bottom: 12px;">
+          <label>Số CCCD đối chiếu (12 số) *</label>
+          <input type="text" id="ciVerifiedCccd" maxlength="12" required />
+        </div>
+        <label style="display:flex; align-items:center; gap:8px; margin-bottom:16px; font-size:0.88rem; cursor:pointer;">
+          <input type="checkbox" id="ciCollectCash" />
+          Xác nhận đã thu tiền mặt tại quầy
+        </label>
+        <button type="submit" class="btn btn-primary" style="width:100%;">Hoàn tất Check-in</button>
+      </form>
+    </div>
+  </div>
+
+  <div class="toast-stack" id="toastStack"></div>
+
+  <script src="/static/app.js?v=20261216c"></script>
+</body>
+</html>

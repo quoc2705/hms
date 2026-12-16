@@ -1,6 +1,7 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, File, UploadFile
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.core.database import get_db
 from app.core.dependencies import get_current_user
 from app.models.user import User
@@ -50,3 +51,18 @@ def change_password(
 ):
     user_service.change_my_password(db, current_user, payload)
     return MessageResponse(message="Đổi mật khẩu thành công")
+
+
+@router.post(
+    "/users/me/avatar",
+    response_model=UserProfileResponse,
+    summary="Tải lên ảnh đại diện hồ sơ cá nhân",
+)
+async def upload_my_avatar(
+    file: UploadFile = File(...),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    content = await file.read(settings.MAX_UPLOAD_SIZE_BYTES + 1)
+    updated = user_service.upload_my_avatar(db, current_user, file.content_type, content)
+    return user_service.to_user_profile(updated)

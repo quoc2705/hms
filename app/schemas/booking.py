@@ -89,6 +89,20 @@ class UserCancelBookingRequest(CamelModel):
     cancel_reason: str | None = Field(default=None, max_length=500)
 
 
+class AdminRejectBookingRequest(CamelModel):
+    """API-035 (A08): Admin rejects a PENDING booking with mandatory rejectReason."""
+
+    reject_reason: str = Field(..., min_length=2, max_length=500, description="Lý do từ chối đơn (bắt buộc)")
+
+    @field_validator("reject_reason")
+    @classmethod
+    def validate_reject_reason(cls, v: str) -> str:
+        cleaned = v.strip()
+        if len(cleaned) < 2:
+            raise ValueError("Lý do từ chối không được để trống")
+        return cleaned
+
+
 class BookingResponse(CamelModel):
     id: int
     booking_code: str

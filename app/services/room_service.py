@@ -1,7 +1,7 @@
 from datetime import date
 from decimal import Decimal
 
-from sqlalchemy import func, select
+from sqlalchemy import exists, func, select
 from sqlalchemy.orm import Session
 
 from app.core.exceptions import AppError
@@ -45,18 +45,8 @@ def list_public_rooms(
     if (check_in is not None) ^ (check_out is not None):
         raise AppError(400, "BOOKING_DATE_INVALID", "Cần truyền đồng thời checkIn và checkOut")
 
-    booked_room_ids: set[int] = set()
     if check_in is not None and check_out is not None:
         validate_booking_dates(check_in, check_out)
-        booked_room_ids = set(
-            db.scalars(
-                select(Booking.room_id).where(
-                    Booking.status.in_(HOLDING_STATUSES),
-                    Booking.check_in < check_out,
-                    Booking.check_out > check_in,
-                )
-            ).all()
-        )
 
     stmt = (
         select(Room)
@@ -73,10 +63,23 @@ def list_public_rooms(
     if amenity_ids:
         for aid in list(dict.fromkeys(amenity_ids)):
             stmt = stmt.where(
-                Room.id.in_(select(RoomAmenity.room_id).where(RoomAmenity.amenity_id == aid))
+                exists(
+                    select(1).where(
+                        RoomAmenity.room_id == Room.id,
+                        RoomAmenity.amenity_id == aid,
+                    )
+                )
             )
-    if check_in is not None and check_out is not None and booked_room_ids:
-        stmt = stmt.where(Room.id.notin_(booked_room_ids))
+    if check_in is not None and check_out is not None:
+        overlapping_booking_exists = exists(
+            select(1).where(
+                Booking.room_id == Room.id,
+                Booking.status.in_(HOLDING_STATUSES),
+                Booking.check_in < check_out,
+                Booking.check_out > check_in,
+            )
+        )
+        stmt = stmt.where(~overlapping_booking_exists)
 
     total = db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
     order_col = parse_sort(
@@ -105,13 +108,7 @@ def list_public_rooms(
     ordered_rooms = [room_map[rid] for rid in room_ids if rid in room_map]
 
     return {
-        "data": [
-            to_room_response(
-                r,
-                is_available=(r.id not in booked_room_ids) if check_in else True,
-            )
-            for r in ordered_rooms
-        ],
+        "data": [to_room_response(r, is_available=True) for r in ordered_rooms],
         "meta": build_meta(pagination.page, pagination.size, total),
     }
 

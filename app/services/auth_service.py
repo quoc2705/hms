@@ -17,22 +17,23 @@ from app.schemas.auth import LoginRequest, LoginResponse, RegisterRequest
 
 def register_user(db: Session, payload: RegisterRequest) -> User:
     email_norm = payload.email.strip().lower()
-    cccd_h = hash_cccd(payload.cccd)
+    cccd_h = hash_cccd(payload.cccd) if payload.cccd else None
 
     existing_email = db.scalar(select(User.id).where(User.email == email_norm))
     if existing_email is not None:
         raise AppError(409, "EMAIL_ALREADY_EXISTS", "Email đã được đăng ký")
 
-    existing_cccd = db.scalar(select(User.id).where(User.cccd_hash == cccd_h))
-    if existing_cccd is not None:
-        raise AppError(409, "CCCD_ALREADY_EXISTS", "Số CCCD đã được đăng ký cho tài khoản khác")
+    if cccd_h is not None:
+        existing_cccd = db.scalar(select(User.id).where(User.cccd_hash == cccd_h))
+        if existing_cccd is not None:
+            raise AppError(409, "CCCD_ALREADY_EXISTS", "Số CCCD đã được đăng ký cho tài khoản khác")
 
     user = User(
         email=email_norm,
         password_hash=hash_password(payload.password),
         full_name=payload.full_name.strip(),
         phone=payload.phone,
-        cccd_encrypted=encrypt_cccd(payload.cccd),
+        cccd_encrypted=encrypt_cccd(payload.cccd) if payload.cccd else None,
         cccd_hash=cccd_h,
         avatar_url="/static/images/avatar-default.svg",
         role="USER",

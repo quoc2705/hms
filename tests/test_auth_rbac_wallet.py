@@ -2,6 +2,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
+from pathlib import Path
 import threading
 
 import jwt
@@ -65,6 +66,99 @@ def test_register_login_profile_and_duplicate_cccd(client):
         ).status_code
         == 200
     )
+
+
+def test_register_without_cccd_allows_multiple_users(client):
+    r1 = client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": "nocccd1@example.com",
+            "password": "Password123",
+            "fullName": "Member One",
+            "phone": "0911111111",
+        },
+    )
+    assert r1.status_code == 201
+    assert r1.json()["hasCccd"] is False
+    assert r1.json()["cccdMasked"] is None
+
+    # A second user without CCCD (or empty string) must also succeed (NULL cccd_hash is not unique-conflicted)
+    r2 = client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": "nocccd2@example.com",
+            "password": "Password123",
+            "fullName": "Member Two",
+            "phone": "0922222222",
+            "cccd": "",
+        },
+    )
+    assert r2.status_code == 201
+    assert r2.json()["hasCccd"] is False
+    assert r2.json()["cccdMasked"] is None
+
+    # Invalid CCCD when provided is still rejected
+    r_bad = client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": "badcccd@example.com",
+            "password": "Password123",
+            "fullName": "Bad Cccd",
+            "phone": "0933333333",
+            "cccd": "12345",
+        },
+    )
+    assert r_bad.status_code == 400 and r_bad.json()["errorCode"] == "VALIDATION_ERROR"
+
+
+def test_upload_profile_avatar_and_validation(client, db_session):
+    user = make_user(db_session, email="avatar@test.vn", role="USER", cccd="079000000888")
+    hdr = auth_header(user)
+
+    # Valid minimal PNG signature
+    png_bytes = b"\x89PNG\r\n\x1a\n" + b"\x00" * 32
+    r_ok = client.post(
+        "/api/v1/users/me/avatar",
+        headers=hdr,
+        files={"file": ("me.png", png_bytes, "image/png")},
+    )
+    assert r_ok.status_code == 200
+    avatar_url = r_ok.json()["avatarUrl"]
+    assert avatar_url.startswith("/uploads/avatars/user_")
+    assert avatar_url.endswith(".png")
+
+    # Uploaded avatar is publicly served from /uploads
+    r_serve = client.get(avatar_url)
+    assert r_serve.status_code == 200
+    assert r_serve.content == png_bytes
+
+    # Spoofed non-image bytes -> 400 INVALID_FILE_TYPE
+    r_fake = client.post(
+        "/api/v1/users/me/avatar",
+        headers=hdr,
+        files={"file": ("evil.png", b"not-a-real-png", "image/png")},
+    )
+    assert r_fake.status_code == 400 and r_fake.json()["errorCode"] == "INVALID_FILE_TYPE"
+
+    # Unsupported MIME type -> 400 INVALID_FILE_TYPE
+    r_txt = client.post(
+        "/api/v1/users/me/avatar",
+        headers=hdr,
+        files={"file": ("note.txt", b"hello", "text/plain")},
+    )
+    assert r_txt.status_code == 400 and r_txt.json()["errorCode"] == "INVALID_FILE_TYPE"
+
+    # Oversized (> 5MB) -> 400 FILE_TOO_LARGE
+    r_big = client.post(
+        "/api/v1/users/me/avatar",
+        headers=hdr,
+        files={"file": ("big.png", b"\x89PNG\r\n\x1a\n" + b"\x00" * (5 * 1024 * 1024), "image/png")},
+    )
+    assert r_big.status_code == 400 and r_big.json()["errorCode"] == "FILE_TOO_LARGE"
+
+    # Cleanup test uploaded file
+    uploaded_file = Path(settings.UPLOAD_DIR) / "avatars" / Path(avatar_url).name
+    uploaded_file.unlink(missing_ok=True)
 
 
 def test_rbac_jwt_exp_and_locked_old_token_blocked(client, db_session):

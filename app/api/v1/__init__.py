@@ -4,6 +4,8 @@ from app.api.v1 import (
     amenities,
     auth,
     bookings,
+    bookings_admin,
+    complaints,
     room_types,
     rooms,
     rooms_admin,
@@ -28,6 +30,8 @@ api_v1_router.include_router(amenities.router)
 api_v1_router.include_router(rooms.router)
 api_v1_router.include_router(rooms_admin.router)
 api_v1_router.include_router(bookings.router)
+api_v1_router.include_router(bookings_admin.router)
 api_v1_router.include_router(shifts.router)
 api_v1_router.include_router(staff_bookings.router)
+api_v1_router.include_router(complaints.router)
 api_v1_router.include_router(statistics.router)

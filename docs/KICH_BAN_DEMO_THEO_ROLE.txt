@@ -1,0 +1,226 @@
+================================================================================
+KỊCH BẢN DEMO BÁO CÁO FULL 43/43 ISSUE — THEO LUỒNG XỬ LÝ CỦA TỪNG ROLE
+Dự án : Tre Xanh Sanctuary — Hotel Management System (Nhóm 6)
+Web UI: http://127.0.0.1:8000
+================================================================================
+
+[BƯỚC 0 — CHUẨN BỊ TRƯỚC GIỜ DEMO (30 GIÂY)]
+Mở PowerShell tại D:\python_sun\python-naitei26_hotel-management-system:
+  .\.venv\Scripts\python.exe prepare_demo_data.py
+  .\.venv\Scripts\uvicorn.exe app.main:app --host 127.0.0.1 --port 8000 --reload
+
+(Dữ liệu demo ĐÃ được nạp sạch sẵn sàng! Mở trình duyệt tại http://127.0.0.1:8000.)
+
+GỢI Ý PHÂN CÔNG THUYẾT TRÌNH (TỔNG ~12–14 PHÚT):
+- Luồng 1 (Khách chưa đăng nhập) + Luồng 2 (USER) : Bình & Quốc (~6 phút)
+- Luồng 3 (STAFF — Quầy Lễ tân)                   : Quân (~3 phút)
+- Luồng 4 (ADMIN — Quản trị) + Chốt pytest        : Quốc / Bình / Quân (~4 phút)
+
+================================================================================
+LUỒNG 1 — KHÁCH CHƯA ĐĂNG NHẬP (LANDING CHỈ XEM PHÒNG & BẮT BUỘC ĐĂNG NHẬP)
+================================================================================
+Màn hình hiện tại: Chưa đăng nhập — Giao diện gọn sạch, thanh menu CHỈ hiển thị:
+[Phòng] · nút [Đăng nhập] (không còn nút Demo, Swagger, Hủy đơn Guest hay Khiếu nại).
+
+--- 1.1. Tìm phòng trống & Kiểm tra lịch trống (G03, G04, G05) ---
+1. Trên màn hình [Phòng], nhập bộ lọc:
+   - Ngày nhận  : 2026-12-20
+   - Ngày trả   : 2026-12-22
+   - Loại phòng : Deluxe Vườn Trúc
+   -> Bấm [Tìm phòng]
+2. Ở thẻ Phòng 202 -> bấm [Chi tiết & Lịch trống]
+-> Kết quả: Hiện đầy đủ thông tin phòng, tiện nghi và khung kiểm tra lịch trống
+   báo xanh "Còn trống từ 2026-12-20 đến 2026-12-22".
+
+--- 1.2. Bấm đặt phòng ở Landing -> Bắt buộc Đăng nhập / Đăng ký (G01, G02) ---
+1. Bấm [Đặt phòng] trên thẻ Phòng 202 (hoặc từ modal chi tiết):
+-> Kết quả: Hệ thống KHÔNG cho đặt ẩn danh, tự mở hộp thoại yêu cầu đăng nhập kèm
+   thông báo "Vui lòng đăng nhập tài khoản thành viên để tiếp tục đặt phòng".
+2. Chuyển sang tab [Đăng ký thành viên] trong hộp thoại (chỉ 4 trường, ĐÃ BỎ CCCD):
+   - Họ và tên : Tran Thanh Vien
+   - Email     : demo_new@trexanh.vn
+   - SĐT (10s) : 0909888111
+   - Mật khẩu  : User@123
+   -> Bấm [Tạo tài khoản]
+-> Kết quả: Tạo tài khoản thành công (role USER, hạng STANDARD, ví 0đ), tự động
+   đăng nhập và mở lại ngay cửa sổ Đặt phòng 202 vừa chọn!
+
+--- 1.3. Quy tắc KYC (QT2) & Cập nhật hồ sơ + Upload ảnh đại diện (U01, U02) ---
+1. Tại cửa sổ Đặt phòng 202 vừa mở cho tài khoản mới (chưa có CCCD):
+   - Hiện khung cảnh báo cam: "Bạn chưa cập nhật CCCD trong hồ sơ. Cần bổ sung
+     CCCD trước khi đặt phòng." kèm nút [Cập nhật CCCD].
+   - (Tùy chọn test nhanh: bấm [Xác nhận đặt phòng] luôn -> API chặn 400
+     [USER_KYC_INCOMPLETE].)
+2. Bấm nút [Cập nhật CCCD] -> hệ thống chuyển thẳng tới [Tài khoản & Ví] ->
+   subtab [Hồ sơ & Mật khẩu]:
+   - Chọn 1 tệp ảnh JPG/PNG/WEBP từ máy tính ở ô [Ảnh đại diện] -> xem trước ngay
+     ảnh tròn -> bấm [Tải ảnh lên] (hoặc lưu chung khi bấm [Lưu thay đổi]).
+   - Nhập Số CCCD mới (12 số): 079099888111 -> bấm [Lưu thay đổi].
+-> Kết quả: Ảnh đại diện tải lên thành công (/uploads/avatars/...), CCCD được mã
+   hóa AES-256 + hiển thị dạng che 079******111, đủ điều kiện KYC để đặt phòng.
+3. Bấm [Đăng xuất] góc trên phải để chuyển sang demo dữ liệu thành viên mẫu.
+
+================================================================================
+LUỒNG 2 — ROLE: USER (THÀNH VIÊN: STANDARD / SILVER / VIP)
+================================================================================
+Thanh menu của USER CHỈ hiển thị: [Phòng] · [Tài khoản & Ví] · [Khiếu nại]
+(Đã ẩn hoàn toàn Quầy Lễ tân và Quản trị).
+
+--- 2.1. Xem hồ sơ che CCCD, Upload ảnh & Tạo lệnh nạp ví VietQR (U01–U03, U10) ---
+1. Bấm [Đăng nhập], nhập tài khoản STANDARD:
+   - Email: user@trexanh.vn | Mật khẩu: User@123
+2. Vào [Tài khoản & Ví]:
+   - Chỉ KPI: Số dư ví 2.500.000đ | Hạng STANDARD | CCCD đã che 079******005.
+   - Mở nhanh subtab [Hồ sơ & Mật khẩu] giới thiệu upload ảnh đại diện, cập nhật
+     thông tin & đổi mật khẩu.
+3. Chuyển subtab [Ví & Nạp VietQR]:
+   - Bấm nhanh mốc [1.000.000đ] -> bấm [Tạo mã VietQR nạp tiền].
+-> Kết quả: Sinh mã giao dịch duy nhất + ảnh QR VietQR trạng thái PENDING (số dư
+   chỉ cộng sau khi Admin duyệt ở Luồng 4).
+4. Bấm [Đăng xuất].
+
+--- 2.2. Đặt phòng VIP, Chống trùng lịch & Hủy hoàn 100% ví/lượt VIP (U05–U07, QT1, QT3) ---
+1. Bấm [Đăng nhập], nhập tài khoản VIP:
+   - Email: vip@trexanh.vn | Mật khẩu: User@123
+   -> Vào [Tài khoản & Ví] chỉ KPI: Ví 18.500.000đ | Hạng VIP (giảm 20%) | 2 lượt VIP.
+2. Vào [Phòng] -> bấm [Đặt phòng] trên Phòng 301 (VIP Sanctuary Villa — 3.8tr/đêm):
+   - Ngày nhận: 2026-12-24 | Ngày trả: 2026-12-26 (2 đêm = 7.6tr)
+   - Tích chọn [x] Dùng 1 lượt ưu đãi VIP (Giảm 50% -> còn 3.800.000đ)
+   - Thử chọn "Thanh toán tại quầy (chờ duyệt)" -> bấm [Xác nhận đặt phòng]
+     -> Kết quả: Chặn 400 [VIP_REWARD_REQUIRES_WALLET] (đúng QT3).
+   - Đổi sang "Trừ ví điện tử (xác nhận ngay)" -> bấm [Xác nhận đặt phòng]
+     -> Kết quả: Đơn vào thẳng CONFIRMED, ví trừ còn 14.700.000đ, lượt VIP còn 1!
+3. Test chống trùng lịch (QT1):
+   - Vào lại Phòng 301 đặt trùng ngày 2026-12-24 -> 2026-12-26
+   -> Kết quả: Chặn 409 [BOOKING_ROOM_CONFLICT].
+4. Hủy đơn hoàn tiền & hoàn lượt VIP (QT4):
+   - Vào [Tài khoản & Ví] -> [Đơn đặt phòng] -> bấm [Hủy đơn] vừa đặt -> nhập lý do -> OK
+   -> Kết quả: Đơn chuyển CANCELLED, ví hoàn đủ 100% về 18.500.000đ và lượt VIP
+      hoàn lại về 2 lượt!
+
+--- 2.3. Thành viên tra cứu nhân sự trực ca & Gửi Khiếu nại (U08, U09, QT5) ---
+1. Vẫn đang đăng nhập vip@trexanh.vn -> bấm tab [Khiếu nại]:
+   -> Bên phải hiện bảng [Khiếu nại của tôi] (đang có 1 khiếu nại OPEN mẫu).
+2. Nhập Mã đơn đang lưu trú: BKVIPCO001
+   - Đối tượng: Lễ tân (RECEPTIONIST)
+   - Bấm [Tìm nhân sự trực ca theo đơn] -> chọn "Trần Minh Lễ Tân"
+   - Nội dung : Can them goi mem o phong VIP
+   -> Bấm [Gửi khiếu nại]
+-> Kết quả: Tạo thành công (201) và xuất hiện ngay ở bảng [Khiếu nại của tôi]!
+3. Bấm [Đăng xuất].
+
+================================================================================
+LUỒNG 3 — ROLE: STAFF (LỄ TÂN & NHÂN VIÊN BUỒNG PHÒNG)
+================================================================================
+Bấm [Đăng nhập]: letan@trexanh.vn | Staff@123
+Thanh menu CHỈ hiển thị: [Quầy Lễ tân] · [Hồ sơ cá nhân]
+
+--- 3.1. Xem lịch ca trực cá nhân (S04) ---
+- Chỉ khung bên phải [Lịch ca trực cá nhân]: hiển thị đúng ca Sáng (MORNING)
+  vị trí Lễ tân của Trần Minh Lễ Tân.
+
+--- 3.2. Tra cứu tại quầy & Check-in thu tiền mặt (S01, S02) ---
+1. Ở khung [Tra cứu & Xử lý đơn tại quầy], nhập Mã đơn: BKCHECKIN01 -> [Tra cứu]
+   -> Hiện đơn APPROVED của Trần Minh Khánh (P.102), cần thu tại quầy 1.900.000đ.
+2. Bấm [Check-in] -> nhập CCCD đối chiếu: 079200555666 -> tích [x] Xác nhận đã
+   thu tiền mặt tại quầy -> bấm [Hoàn tất Check-in]
+-> Kết quả: Đơn chuyển CHECKED_IN!
+
+--- 3.3. Đánh dấu NO_SHOW đơn quá ngày check-in (API-047) ---
+1. Nhập Mã đơn: BKNOSHOW01 (đơn APPROVED quá hạn hôm qua, P.201) -> [Tra cứu]
+2. Bấm [NO_SHOW] -> OK
+-> Kết quả: Chuyển NO_SHOW, giải phóng phòng 201 và xóa trắng dữ liệu nhạy cảm.
+
+--- 3.4. Check-out tự nâng hạng SILVER -> VIP & Cộng +1 lượt thưởng VIP (S03) ---
+1. Tra cứu BKSILVERCO (silver@trexanh.vn đang 4/5 lần lưu trú) -> bấm [Check-out] -> OK.
+   -> (Tùy chọn kiểm chứng: đăng nhập silver@trexanh.vn thấy hạng tự nâng lên VIP,
+      chu kỳ reset 0/5!)
+2. Tra cứu BKVIPCO001 (vip@trexanh.vn đang 4/5 lần, 2 lượt VIP) -> bấm [Check-out] -> OK.
+   -> (Tùy chọn kiểm chứng: đăng nhập vip@trexanh.vn thấy lượt thưởng VIP tăng 2 -> 3!)
+3. Bấm [Đăng xuất].
+
+================================================================================
+LUỒNG 4 — ROLE: ADMIN (QUẢN TRỊ TOÀN HỆ THỐNG)
+================================================================================
+Bấm [Đăng nhập]: admin@trexanh.vn | Admin@123
+Thanh menu CHỈ hiển thị: [Quản trị] · [Quầy Lễ tân] · [Hồ sơ cá nhân]
+
+--- 4.1. Quản lý & Duyệt / Từ chối đơn đặt phòng (A06–A08, QT1, QT4) ---
+1. Tại [Quản trị] -> subtab [Đơn đặt phòng] (lọc Chờ duyệt):
+   Thấy 3 đơn mẫu: BKPENDING1 & BKPENDING2 (cùng P.201 trùng ngày) và BKEXPIRED1 (quá hạn).
+2. Ở dòng BKPENDING1 -> bấm [Duyệt] -> Thành công (APPROVED)!
+3. Ở dòng BKPENDING2 (trùng ngày) -> bấm [Duyệt]
+   -> Kết quả: Chặn 409 [BOOKING_ROOM_CONFLICT] (đúng QT1!).
+4. Ở dòng BKPENDING2 -> bấm [Từ chối] -> nhập lý do -> OK -> chuyển REJECTED.
+5. Ở dòng BKEXPIRED1 (quá ngày check_in) -> bấm [Duyệt]
+   -> Kết quả: Chặn 409 [BOOKING_EXPIRED].
+
+--- 4.2. Xử lý Khiếu nại khách hàng (A10) ---
+1. Chọn subtab [Khiếu nại] -> thấy các khiếu nại Mở mới từ Luồng 2 và mẫu sẵn.
+2. Chọn 1 phiếu -> bấm [Tiếp nhận] (OPEN -> IN_PROGRESS) -> bấm [Giải quyết] ->
+   nhập phản hồi Admin -> OK (chuyển Đã giải quyết — RESOLVED).
+
+--- 4.3. Duyệt nạp ví VietQR & Tự động nâng hạng lần đầu (A11, QT3) ---
+1. Chọn subtab [Duyệt nạp ví] -> ở lệnh DEP261214STD01 (3.500.000đ của user@trexanh.vn)
+   bấm [Duyệt] -> cộng ví lên 6.000.000đ & tự động nâng STANDARD -> SILVER!
+2. Lệnh 1.000.000đ tạo ở Luồng 2 -> bấm [Từ chối] -> chuyển REJECTED.
+
+--- 4.4. Quản lý Người dùng & Nhân viên (A01, A02, QT7) ---
+1. Chọn subtab [Người dùng & Nhân viên]:
+   - Lọc theo từ khóa / vai trò / trạng thái / hạng thành viên.
+   - Ở dòng "Trần Minh Lễ Tân" (STAFF, đang có ca trực hôm nay) -> bấm [-> USER]
+     -> Chặn 409 [RESOURCE_IN_USE].
+   - Ở dòng 1 tài khoản USER -> bấm [Khóa] -> đổi sang LOCKED (chặn ngay token cũ 403)
+     -> bấm [Mở khóa] lại ACTIVE.
+
+--- 4.5. Phân ca trực 1/2 NV & Quản trị Phòng (A03–A05, A09, QT6) ---
+1. Subtab [Phân ca trực]:
+   - Chọn Trần Minh Lễ Tân, Phòng = Ca Lễ tân, hôm nay, Ca Sáng -> [Phân công ca]
+     -> Chặn 409 [SHIFT_DUPLICATE].
+   - Chọn Buồng 2, Phòng 101 (1 NV), hôm nay, Ca Sáng -> [Phân công ca]
+     -> Chặn 409 [SHIFT_CAPACITY_EXCEEDED].
+   - Chọn Buồng 1, Phòng 202, hôm nay, Ca Chiều -> [Phân công ca] -> Thành công!
+2. Subtab [Phòng]: chỉ rõ có phòng 103 đang Bảo trì (không hiện ở Landing);
+   bấm [Xóa] phòng 101 -> chặn 409 [RESOURCE_IN_USE] (QT6).
+
+--- 4.6. Thống kê doanh thu, hiệu suất phòng & tỷ lệ khiếu nại (A12) ---
+1. Chọn subtab [Thống kê doanh thu] -> bấm [Xem báo cáo] (thử "Theo ngày" & "Theo tháng").
+-> Chỉ rõ:
+   - Doanh thu thực tế (chỉ tính CONFIRMED/CHECKED_IN/CHECKED_OUT, KHÔNG tính NO_SHOW),
+   - Hiệu suất lấp đầy phòng (%),
+   - Phân bổ hạng thành viên (STANDARD / SILVER / VIP),
+   - Tổng khiếu nại theo đối tượng & tỷ lệ khiếu nại (%).
+
+================================================================================
+CHỐT BÁO CÁO — CHỨNG MINH CHẤT LƯỢNG CODE & KIỂM THỬ TỰ ĐỘNG (1 PHÚT)
+================================================================================
+Mở PowerShell tại D:\python_sun\python-naitei26_hotel-management-system và chạy:
+  .\.venv\Scripts\ruff.exe check .
+  .\.venv\Scripts\pytest.exe -v
+
+-> Kết quả:
+   - ruff  : All checks passed! (0 lỗi)
+   - pytest: 46 / 46 PASSED (100% — Unit, Integration, Concurrency, Security, Upload & E2E)
+
+================================================================================
+BẢNG COPY-PASTE NHANH KHI DEMO
+================================================================================
+TÀI KHOẢN:
+- Admin    : admin@trexanh.vn   | Admin@123
+- Lễ tân   : letan@trexanh.vn   | Staff@123
+- Buồng 1  : buong1@trexanh.vn  | Staff@123
+- Buồng 2  : buong2@trexanh.vn  | Staff@123
+- Standard : user@trexanh.vn    | User@123    (Ví 2.5tr + PENDING 3.5tr -> SILVER)
+- Silver   : silver@trexanh.vn  | User@123    (4/5 lần -> checkout lên VIP)
+- VIP      : vip@trexanh.vn     | User@123    (Ví 18.5tr, 2 lượt VIP, 4/5 lần -> +1 lượt)
+
+MÃ ĐƠN & CCCD DÙNG TRONG DEMO:
+- [USER ] Khiếu nại bằng JWT  : BKVIPCO001  | vip@trexanh.vn (không cần nhập CCCD)
+- [STAFF] Check-in thu 1.9tr  : BKCHECKIN01 | CCCD: 079200555666 (P.102, hôm nay)
+- [STAFF] Quá hạn -> NO_SHOW  : BKNOSHOW01  | P.201 (hôm qua)
+- [STAFF] Check-out lên VIP   : BKSILVERCO  | silver@trexanh.vn (lần 5/5 -> VIP)
+- [STAFF] Check-out +1 VIP    : BKVIPCO001  | vip@trexanh.vn (lần 5/5 -> 3 lượt VIP)
+- [ADMIN] Duyệt tranh chấp 1/2: BKPENDING1 & BKPENDING2 (cùng P.201 -> đơn 2 báo 409)
+- [ADMIN] Duyệt đơn quá hạn   : BKEXPIRED1  | (-> 409 BOOKING_EXPIRED)
+- [ADMIN] Duyệt nạp lên SILVER: DEP261214STD01 (3.500.000đ của user@trexanh.vn)
+================================================================================

@@ -1,0 +1,153 @@
+================================================================================
+BÁO CÁO HOÀN THÀNH DỰ ÁN & PHÂN CHIA CÔNG VIỆC (100% — 43/43 ISSUE)
+DỰ ÁN: TRE XANH SANCTUARY — HỆ THỐNG QUẢN LÝ KHÁCH SẠN (HMS)
+================================================================================
+
+I. THÔNG TIN CHUNG
+--------------------------------------------------------------------------------
+- Học phần       : Mock Project (Tech Stack Python — FastAPI)
+- Đề tài         : Đề 1 — Hệ thống Quản lý Khách sạn (Hotel Management System)
+- Nhóm thực hiện : Nhóm 6 (3 thành viên — 159 giờ chuẩn ngân sách 150–168 giờ)
+  1. Đinh Ngọc Quốc (Trưởng nhóm) — 15 Issue (53.0 giờ)
+  2. Trần Thị Bình                — 14 Issue (53.0 giờ)
+  3. Đào Minh Anh Quân            — 14 Issue (53.0 giờ)
+- Trainer/Mentor : Nguyễn Thị Hương, Nguyễn Văn Giang
+- Ngày hoàn thành: 14/12/2026
+- Repository     : https://github.com/awesome-academy/python-naitei26_hotel-management-system
+- GitHub Project : https://github.com/orgs/awesome-academy/projects/97/views/1
+
+II. TỔNG QUAN KẾT QUẢ ĐẠT ĐƯỢC (100% PHẠM VI CƠ BẢN + HẠ TẦNG)
+--------------------------------------------------------------------------------
+- Tiến độ hoàn thành  : 43 / 43 Issue (100% Milestone 2 & Milestone 3)
+- Tổng số endpoint    : 50 operation trên OpenAPI (/docs) = đủ 49/49 API Tab 2
+                        + GET /api/v1/health
+- Cơ sở dữ liệu       : 9 bảng chuẩn hóa qua Alembic (PostgreSQL 16 + SQLite dev)
+                        kèm btree_gist Exclusion Constraint, Partial Unique Index
+                        cccd_hash, UNIQUE NULLS NOT DISTINCT, CHECK & RESTRICT
+- Quy tắc nghiệp vụ   : Phủ 100% QT1 -> QT7 kèm kiểm thử vi phạm & race condition
+- Chất lượng mã nguồn : ruff check . -> All checks passed (0 lỗi)
+- Kiểm thử tự động    : pytest -> 44 / 44 tests PASSED (Unit, Integration,
+                        Concurrency/Race condition, DB Constraints, Security, E2E)
+- Đóng gói & CI       : Dockerfile, docker-compose.yml (PostgreSQL 16 + FastAPI),
+                        .github/workflows/ci.yml, tài liệu docs/README.md
+- Giao diện Web Demo  : Tre Xanh Sanctuary (tông xanh lá nhạt & trắng, ảnh tre,
+                        phân quyền dashboard chặt theo từng vai trò)
+
+================================================================================
+III. PHÂN CHIA CÔNG VIỆC CHI TIẾT THEO THÀNH VIÊN (53h / 53h / 53h)
+================================================================================
+
+--------------------------------------------------------------------------------
+1. ĐINH NGỌC QUỐC — TRƯỞNG NHÓM (15 ISSUE — 53.0 GIỜ)
+   Phạm vi: Hạ tầng, Bảo mật, Auth/RBAC, Hồ sơ, Ví VietQR, Quản trị User,
+            Thống kê doanh thu, Đồng bộ OpenAPI, Tài liệu & Kiểm thử hiệu năng
+--------------------------------------------------------------------------------
+[Milestone 2 — 8 Issue | 28.0 giờ]
+  #1  (3.5h) Khởi tạo FastAPI, SQLAlchemy 2.0, Alembic & Migration 9 bảng + Seed
+             (kèm Docker Compose & CI GitHub Actions)
+  #2  (3.0h) Exception Handler tập trung (AppError/ValidationError), Meta phân
+             trang, múi giờ Asia/Ho_Chi_Minh (today_local) & AES-256/HMAC CCCD
+  #3  (3.5h) API Đăng ký (G01) & Đăng nhập JWT sub/exp (G02), chống trùng email
+             & cccd_hash, rate-limit đăng nhập
+  #4  (3.0h) Dependency get_current_user (chặn LOCKED mỗi request) & require_roles
+             phân tách 4 vai trò (QT7)
+  #5  (3.5h) API Hồ sơ cá nhân che CCCD (U01), cập nhật CCCD (U02) & đổi MK (U03)
+  #6  (3.5h) API Tạo lệnh nạp tiền VietQR (PENDING) & sao kê ví User (U10)
+  #7  (4.0h) API Admin xem/duyệt/từ chối nạp ví (A11, QT3: chống race 409, xét
+             lần nạp đầu >=3tr SILVER / >=10tr VIP)
+  #8  (4.0h) Unit & Integration test Auth, RBAC, token LOCKED & duyệt nạp song song
+
+[Milestone 3 — 7 Issue | 25.0 giờ]
+  #24 (4.0h) API Admin quản lý User/Staff (A01) & khóa/mở khóa/đổi role (A02:
+             chặn tự khóa 400, chặn đích ADMIN 403, chặn hạ STAFF còn ca 409)
+  #25 (3.5h) API Admin thống kê doanh thu thực tế, hiệu suất phòng & tỷ lệ khiếu
+             nại theo ngày/tháng (A12, SQL GROUP BY không N+1)
+  #26 (4.0h) Đồng bộ tài liệu OpenAPI / Swagger (/docs) đủ 49 API & errorCode Tab 2
+  #27 (3.5h) Integration test Quản trị User, Thống kê doanh thu & CI pytest
+  #28 (3.5h) Rà soát bảo mật (AES-256/HMAC, JWT, CORS, security headers middleware)
+             & hoàn thiện docs/README.md, README.md
+  #29 (3.5h) Chuẩn hóa script seed.py (idempotent + --reset) & dữ liệu demo tổng thể
+  #30 (3.0h) Kiểm tra hiệu năng query & phân trang meta đồng nhất trên cả 13 API GET
+
+--------------------------------------------------------------------------------
+2. TRẦN THỊ BÌNH — THÀNH VIÊN (14 ISSUE — 53.0 GIỜ)
+   Phạm vi: Danh mục Loại phòng, Tiện nghi, Phòng, Tìm kiếm & Lịch trống,
+            Đặt/Hủy phòng Guest & User, Admin duyệt/từ chối đơn & Ràng buộc DB
+--------------------------------------------------------------------------------
+[Milestone 2 — 8 Issue | 29.0 giờ]
+  #9  (3.5h) CRUD Loại phòng Admin (định mức 1/2 NV, chặn xóa còn phòng QT6) &
+             Public xem danh sách (A03, G03)
+  #10 (3.5h) CRUD Tiện nghi (Public GET /amenities, Admin tạo/xóa kiểm ràng buộc)
+  #11 (4.0h) CRUD Phòng Admin (xem cả MAINTENANCE, gán tiện nghi, chặn xóa phòng
+             đã từng có đơn -> 409 RESOURCE_IN_USE) (A05, QT6)
+  #12 (3.5h) Public tìm phòng trống theo ngày/loại/giá/tiện nghi, chi tiết phòng
+             & kiểm tra lịch trống /availability (G04, G05, U04)
+  #13 (3.5h) API Đặt phòng Guest lưu tạm SĐT+CCCD mã hóa/HMAC, chống trùng (G06)
+  #14 (4.0h) API Đặt phòng User: check KYC, giảm 10%/20%, trừ ví & lượt VIP
+             100%/50% nguyên tử, chặn VIP reward + PAY_AT_HOTEL (U05, QT1–QT3)
+  #15 (3.5h) Lịch sử/chi tiết đơn User, hủy đơn hoàn 100% ví + lượt VIP; Guest
+             hủy đơn đối chiếu HMAC CCCD & xóa trắng PII (U06, U07, G07, QT4)
+  #16 (3.5h) Unit & Integration test đặt phòng song song (10 luồng trùng phòng,
+             tranh chấp ví & lượt VIP cuối, hủy đơn song song)
+
+[Milestone 3 — 6 Issue | 24.0 giờ]
+  #31 (4.0h) API Admin xem danh sách & chi tiết toàn bộ đơn đặt phòng (A06, A07)
+  #32 (4.0h) API Admin duyệt/từ chối đơn PENDING (A08: khóa dòng room chống trùng
+             409, quá ngày check_in -> 409 BOOKING_EXPIRED, từ chối bắt buộc
+             rejectReason & xóa trắng PII Guest)
+  #33 (4.0h) Integration test Admin duyệt tranh chấp lịch, quá hạn & từ chối đơn
+  #34 (4.0h) Tối ưu truy vấn lọc phòng trống (~EXISTS subquery) & edge-case ngày
+             liên tiếp / trạng thái không giữ chỗ (NO_SHOW, CANCELLED, REJECTED)
+  #35 (4.0h) E2E test luồng đặt phòng khép kín (Guest & User -> Duyệt/Hủy -> Hoàn)
+  #36 (4.0h) Rà soát ràng buộc DB (CHECK area_sqm > 0, reject_reason NOT NULL,
+             ON DELETE RESTRICT) & fix bug phân hệ phòng/đặt phòng
+
+--------------------------------------------------------------------------------
+3. ĐÀO MINH ANH QUÂN — THÀNH VIÊN (14 ISSUE — 53.0 GIỜ)
+   Phạm vi: Phân ca trực 1/2 NV, Vận hành Quầy Lễ tân (Tra cứu, Check-in,
+            NO_SHOW, Check-out lên VIP), Phân hệ Khiếu nại & Audit xóa PII Guest
+--------------------------------------------------------------------------------
+[Milestone 2 — 7 Issue | 25.5 giờ]
+  #17 (4.0h) API Admin phân ca Lễ tân & Buồng phòng (FOR UPDATE định mức 1/2 NV,
+             UNIQUE NULLS NOT DISTINCT chống trùng ca, check role STAFF) (A09)
+  #18 (3.5h) API Admin lọc danh sách phân ca & Staff xem lịch ca cá nhân (S04)
+  #19 (3.5h) API Tra cứu đơn tại quầy bằng CCCD hash hoặc mã đơn (S01)
+  #20 (4.0h) API Check-in tại quầy đúng ngày check_in, đối chiếu CCCD & thu tiền
+             mặt cho đơn APPROVED (S02, QT4)
+  #21 (2.5h) API Đánh dấu NO_SHOW giải phóng phòng khi quá ngày check_in & xóa
+             trắng PII Guest (S02, API-047)
+  #22 (4.0h) API Check-out nguyên tử, xóa PII Guest & tích lũy mốc 5 lần check-out
+             nâng SILVER -> VIP / VIP +1 lượt thưởng VIP (S03, QT3, QT4)
+  #23 (4.0h) Unit & Integration test phân ca, Check-in, NO_SHOW & Check-out song song
+
+[Milestone 3 — 7 Issue | 27.5 giờ]
+  #37 (4.0h) API Tra cứu nhân sự trực ca trong khoảng [check_in, check_out] kèm
+             avatar (POST /api/v1/complaints/on-duty-staff) (G08)
+  #38 (4.0h) API Gửi khiếu nại cho Guest (HMAC CCCD) & User (JWT bỏ qua CCCD),
+             kiểm tra <= 48h sau check-out & đối chiếu đúng ca trực (G08, U08, QT5)
+  #39 (3.5h) API User xem danh sách khiếu nại cá nhân & phản hồi Admin (U09)
+  #40 (4.0h) API Admin lọc & xử lý khiếu nại (IN_PROGRESS/RESOLVED/REJECTED, bắt
+             buộc adminResponse, đơn đã đóng -> 409 COMPLAINT_INVALID_TRANSITION)
+  #41 (4.0h) Integration test luồng Khiếu nại (quá 48h, sai ca trực, 409)
+  #42 (4.0h) E2E test toàn luồng vận hành (Nạp ví -> 5 lần lên VIP -> Thưởng VIP
+             -> Khiếu nại -> Thống kê doanh thu)
+  #43 (4.0h) Rà soát & test xóa trắng dữ liệu nhạy cảm Guest ở cả 4 trạng thái
+             kết thúc (CANCELLED, REJECTED, CHECKED_OUT, NO_SHOW)
+
+================================================================================
+IV. BẢNG KIỂM CHỨNG 7 QUY TẮC NGHIỆP VỤ (QT1 – QT7) & ĐỘ ỔN ĐỊNH HỆ THỐNG
+================================================================================
+- QT1 (Chống trùng lịch phòng)  : PASS — Khóa dòng room + btree_gist + test 10 luồng song song.
+- QT2 (Validate ngày & KYC)     : PASS — 1–30 đêm theo Asia/Ho_Chi_Minh, SĐT 10 số, CCCD 12 số.
+- QT3 (Ví, giảm giá & VIP)      : PASS — Chốt giá, 10%/20%, VIP 100%/50%, atomic UPDATE ví & lượt.
+- QT4 (Vòng đời & xóa PII Guest): PASS — Atomic transition, xóa PII Guest ở cả 4 trạng thái cuối.
+- QT5 (Khiếu nại <= 48h & ca)   : PASS — Đối chiếu HMAC/JWT, kiểm tra đúng nhân sự trực [in, out].
+- QT6 (RESTRICT & định mức ca)  : PASS — Chặn xóa phòng đã có đơn, định mức 1/2 NV phòng thường/VIP.
+- QT7 (JWT sub/exp & RBAC)      : PASS — 4 vai trò tách bạch, khóa tài khoản chặn ngay token cũ.
+
+* Kiểm thử chạy thật ngày 14/12/2026:
+  - ruff check .                  : All checks passed (0 lỗi)
+  - pytest                        : 44 passed in 20.31s (0 lỗi)
+  - Live HTTP check (127.0.0.1:8000): 50/50 OpenAPI operations hoạt động ổn định.
+================================================================================
+

@@ -1,0 +1,259 @@
+================================================================================
+KỊCH BẢN KIỂM THỬ TOÀN HỆ THỐNG (TEST PLAN & TEST CASES — FULL 43/43 ISSUE)
+DỰ ÁN: TRE XANH SANCTUARY — HỆ THỐNG QUẢN LÝ KHÁCH SẠN (HMS)
+================================================================================
+
+I. MỤC TIÊU & PHẠM VI KIỂM THỬ
+--------------------------------------------------------------------------------
+- Xác minh toàn bộ REST API (/api/v1/*) + /api/v1/health hoạt động đúng đặc tả.
+- Kiểm chứng đầy đủ 7 quy tắc nghiệp vụ cốt lõi (QT1 -> QT7) cả nhánh hợp lệ
+  (Happy Path) và nhánh vi phạm / biên (Negative / Edge / Race Condition).
+- Đảm bảo luồng Giao diện Web chuẩn thực tế:
+  + Trang Landing (chưa đăng nhập) chỉ xem/tìm phòng; bấm Đặt phòng bắt buộc
+    Đăng nhập / Đăng ký (đã bỏ toàn bộ thao tác đặt phòng / hủy / khiếu nại
+    trực tiếp của Guest trên Web UI).
+  + Đăng ký thành viên không yêu cầu nhập CCCD; người dùng bổ sung CCCD & tải
+    lên ảnh đại diện trong Hồ sơ cá nhân trước khi đặt phòng (QT2).
+- Đảm bảo 0 lỗi lint (ruff check .) và 100% test tự động PASS (pytest: 46/46).
+
+II. LỆNH CHẠY BỘ KIỂM THỬ TỰ ĐỘNG
+--------------------------------------------------------------------------------
+  cd D:\python_sun\python-naitei26_hotel-management-system
+  .\.venv\Scripts\ruff.exe check .
+  .\.venv\Scripts\pytest.exe -v
+
+================================================================================
+III. DANH SÁCH KỊCH BẢN KIỂM THỬ CHI TIẾT THEO PHÂN HỆ
+================================================================================
+
+--------------------------------------------------------------------------------
+NHÓM 1: XÁC THỰC, PHÂN QUYỀN RBAC, HỒ SƠ & UPLOAD ẢNH ĐẠI DIỆN (G01–G02, U01–U03, QT7)
+File test: tests/test_auth_rbac_wallet.py | tests/test_security_and_pagination.py
+--------------------------------------------------------------------------------
+[TC-01] Đăng ký tài khoản thành viên KHÔNG CẦN CCCD (POST /api/v1/auth/register)
+  - Đầu vào : email mới, mật khẩu >= 6 ký tự, họ tên, SĐT 10 số (KHÔNG nhập CCCD).
+  - Kỳ vọng : HTTP 201; role=USER, memberTier=STANDARD, walletBalance=0,
+              hasCccd=false, cccdMasked=null. Nhiều tài khoản cùng chưa có CCCD
+              vẫn đăng ký bình thường (Partial Unique Index bỏ qua NULL).
+              (Nếu có truyền CCCD tùy chọn qua API -> kiểm tra 12 chữ số, mã hóa
+              AES-256-GCM + băm HMAC-SHA256 và trả cccdMasked.)
+
+[TC-02] Đăng ký trùng Email hoặc trùng CCCD
+  - Đầu vào : Email đã tồn tại hoặc CCCD (nếu có truyền) đã thuộc tài khoản khác.
+  - Kỳ vọng : HTTP 409 EMAIL_ALREADY_EXISTS / CCCD_ALREADY_EXISTS.
+
+[TC-03] Đăng nhập thành công & kiểm tra cấu trúc JWT (POST /api/v1/auth/login)
+  - Đầu vào : Email + mật khẩu đúng.
+  - Kỳ vọng : HTTP 200; trả accessToken, role, memberTier, walletBalance.
+              Giải mã JWT chỉ chứa đúng 2 trường {sub, exp} (không lộ role/CCCD).
+
+[TC-04] Đăng nhập sai mật khẩu / tài khoản bị khóa (LOCKED)
+  - Đầu vào : Sai mật khẩu -> HTTP 401 AUTH_INVALID_CREDENTIALS.
+              Tài khoản status=LOCKED -> HTTP 403 USER_ACCOUNT_LOCKED.
+
+[TC-05] Khóa tài khoản chặn ngay JWT token cũ (QT7)
+  - Bước    : User đăng nhập lấy token -> Admin khóa tài khoản (LOCKED) -> User
+              gọi lại GET /api/v1/users/me bằng token cũ.
+  - Kỳ vọng : HTTP 403 USER_ACCOUNT_LOCKED ngay lập tức.
+
+[TC-06] Phân quyền RBAC 4 vai trò (Chưa đăng nhập / USER / STAFF / ADMIN)
+  - Bước    : Không token gọi API bảo vệ -> 401 AUTH_UNAUTHORIZED.
+              USER gọi API của STAFF/ADMIN -> 403 AUTH_FORBIDDEN.
+              STAFF gọi API của ADMIN -> 403 AUTH_FORBIDDEN.
+
+[TC-07] Cập nhật hồ sơ, bổ sung CCCD, Upload ảnh đại diện & Đổi mật khẩu (U02, U03)
+  - Case A  : Cập nhật CCCD trùng user khác -> 409 CCCD_ALREADY_EXISTS; CCCD hợp
+              lệ 12 số -> 200, hasCccd=true, hiển thị dạng che.
+  - Case B  : Upload ảnh đại diện (POST /api/v1/users/me/avatar):
+              + Ảnh PNG/JPG/WEBP hợp lệ <= 5MB -> 200, lưu tại /uploads/avatars/...,
+                truy cập GET /uploads/avatars/... trả 200.
+              + File sai định dạng / giả mạo magic bytes -> 400 INVALID_FILE_TYPE.
+              + File > 5MB -> 400 FILE_TOO_LARGE.
+  - Case C  : Đổi mật khẩu nhập sai oldPassword -> 400 INVALID_OLD_PASSWORD;
+              nhập đúng -> 200 và đăng nhập được bằng mật khẩu mới.
+
+[TC-08] Mã hóa AES-256-GCM & HMAC-SHA256 CCCD
+  - Kiểm tra: Mã hóa cùng 1 số CCCD 2 lần -> 2 ciphertext KHÁC nhau (nonce ngẫu
+              nhiên); giải mã cả 2 đều ra đúng CCCD gốc; HMAC-SHA256 ra cùng 1
+              chuỗi hex 64 ký tự.
+
+--------------------------------------------------------------------------------
+NHÓM 2: VÍ ĐIỆN TỬ VIETQR, DUYỆT NẠP & XÉT HẠNG THÀNH VIÊN (U10, A11, QT3)
+File test: tests/test_auth_rbac_wallet.py
+--------------------------------------------------------------------------------
+[TC-09] Tạo lệnh nạp tiền VietQR (POST /api/v1/wallet/deposits)
+  - Đầu vào : amount = 3,500,000 (role USER).
+  - Kỳ vọng : HTTP 201; status=PENDING, sinh txCode duy nhất & qrImageUrl chứa
+              img.vietqr.io; số dư ví CHƯA tăng.
+
+[TC-10] Admin duyệt lần nạp đầu xét mốc hạng SILVER / VIP (QT3)
+  - Case A  : Lần nạp đầu 2,999,999đ -> ví tăng, hạng vẫn STANDARD.
+  - Case B  : Lần nạp đầu 3,000,000đ -> ví tăng, tự nâng STANDARD -> SILVER.
+  - Case C  : Lần nạp đầu 10,000,000đ -> ví tăng, tự nâng STANDARD -> VIP.
+  - Case D  : Lần nạp thứ 2 dù >= 10,000,000đ (khi đã có 1 lệnh COMPLETED) ->
+              KHÔNG tự nâng hạng (chỉ xét lần nạp COMPLETED đầu tiên).
+
+[TC-11] Admin từ chối lệnh nạp (PATCH /api/v1/admin/wallet/deposits/{id}/reject)
+  - Kỳ vọng : HTTP 200 status=REJECTED; số dư ví không đổi; duyệt/từ chối lại
+              trả 409 DEPOSIT_ALREADY_PROCESSED.
+
+[TC-12] Race condition: 2 request Admin duyệt cùng 1 lệnh nạp song song
+  - Bước    : Gửi đồng thời 2 luồng PATCH .../approve cho cùng 1 txId.
+  - Kỳ vọng : Đúng 1 request 200 COMPLETED, 1 request 409 DEPOSIT_ALREADY_PROCESSED;
+              số dư ví chỉ cộng ĐÚNG 1 lần (không double-credit, không lost update).
+
+--------------------------------------------------------------------------------
+NHÓM 3: QUẢN TRỊ LOẠI PHÒNG, TIỆN NGHI, PHÒNG & TÌM PHÒNG TRỐNG (G03–G05, A03–A05, QT6)
+File test: tests/test_room_types.py | test_amenities.py | test_admin_rooms.py |
+           test_public_rooms_availability.py | test_admin_bookings_and_constraints.py
+--------------------------------------------------------------------------------
+[TC-13] CRUD Loại phòng & Ràng buộc định mức nhân viên (A03, QT6)
+  - Bước    : Tạo requiredStaffCount=3 -> 400 VALIDATION_ERROR; areaSqm <= 0 ->
+              lỗi CHECK constraint.
+              Xóa loại phòng đang có phòng trực thuộc -> 409 RESOURCE_IN_USE.
+
+[TC-14] CRUD Tiện nghi (A04, G04)
+  - Bước    : Tạo tiện nghi trùng tên -> 409; xóa tiện nghi đang gắn cho phòng ->
+              409 RESOURCE_IN_USE; xóa tiện nghi chưa gắn phòng -> 200.
+
+[TC-15] CRUD Phòng Admin & Không xóa cứng phòng đã có đơn (A05, QT6)
+  - Bước    : GET /api/v1/admin/rooms thấy cả phòng MAINTENANCE; GET /api/v1/rooms
+              (public) KHÔNG hiện phòng MAINTENANCE.
+              DELETE phòng đã từng có booking (kể cả CHECKED_OUT/CANCELLED) ->
+              409 RESOURCE_IN_USE.
+
+[TC-16] Tìm phòng trống & Kiểm tra lịch trống /availability (G04, U04, QT1, QT2)
+  - Case A  : checkIn < today_local() hoặc số đêm > 30 -> 400 BOOKING_DATE_INVALID.
+  - Case B  : Đơn APPROVED/CONFIRMED/CHECKED_IN chặn khoảng [d1, d2).
+  - Case C  : Đơn NO_SHOW, CANCELLED, REJECTED, CHECKED_OUT KHÔNG chặn phòng.
+  - Case D  : Ngày liền kề [d1, d2) và [d2, d3) KHÔNG tính là giao nhau (available=true).
+
+--------------------------------------------------------------------------------
+NHÓM 4: ĐẶT PHÒNG THÀNH VIÊN, HỦY ĐƠN, ADMIN DUYỆT/TỪ CHỐI & RACE CONDITION
+File test: tests/test_user_bookings.py | test_bookings_history_and_cancel.py |
+           test_booking_concurrency.py | test_admin_bookings_and_constraints.py
+(Lưu ý: Trên Web UI đã bỏ toàn bộ thao tác đặt phòng/hủy đơn của Guest — mọi thao
+ tác đặt phòng đều yêu cầu đăng nhập tài khoản thành viên USER.)
+--------------------------------------------------------------------------------
+[TC-17] Yêu cầu đăng nhập khi bấm Đặt phòng trên Landing (UI Gate)
+  - Bước    : Chưa đăng nhập -> bấm [Đặt phòng] trên bất kỳ thẻ phòng nào ở Landing.
+  - Kỳ vọng : Mở hộp thoại yêu cầu đăng nhập/đăng ký; sau khi đăng nhập tài khoản
+              USER sẽ tự động mở lại modal đặt đúng phòng vừa chọn.
+
+[TC-18] Đặt phòng Thành viên (USER): KYC, Giảm giá theo hạng & Lượt thưởng VIP (U05, QT3)
+  - Case A  : User mới đăng ký chưa cập nhật CCCD -> hiển thị cảnh báo kèm nút
+              [Cập nhật CCCD]; gọi API trả 400 USER_KYC_INCOMPLETE.
+  - Case B  : SILVER giảm 10%, VIP giảm 20%; trừ ví -> CONFIRMED ngay.
+  - Case C  : VIP dùng lượt thưởng cho phòng thường -> giảm 100% (finalPrice=0),
+              CONFIRMED, KHÔNG tạo bản ghi BOOKING_PAYMENT (vì amount = 0).
+  - Case D  : VIP dùng lượt thưởng cho phòng VIP -> giảm 50%; nếu chọn PAY_AT_HOTEL
+              -> 400 VIP_REWARD_REQUIRES_WALLET; chọn WALLET -> trừ 50% ví + -1 lượt.
+
+[TC-19] Hủy đơn Thành viên (USER — U07, QT4)
+  - Case A  : User hủy đơn CONFIRMED trước check_in -> hoàn 100% final_price vào
+              ví (ghi sổ REFUND) & hoàn +1 lượt VIP nếu có dùng.
+  - Case B  : User hủy đơn của người khác -> 403 BOOKING_NOT_OWNER (xem chi tiết
+              đơn người khác -> 404 RESOURCE_NOT_FOUND chống IDOR).
+  - Case C  : Hủy đơn đã CHECKED_IN hoặc đã đến ngày check_in -> 409 BOOKING_INVALID_TRANSITION.
+
+[TC-20] Admin duyệt/từ chối đơn PENDING (A06–A08, QT1, QT4)
+  - Case A  : 2 đơn PENDING trùng phòng, trùng ngày: duyệt đơn 1 -> 200 APPROVED;
+              duyệt đơn 2 -> 409 BOOKING_ROOM_CONFLICT.
+  - Case B  : Duyệt đơn PENDING đã qua ngày check_in -> 409 BOOKING_EXPIRED.
+  - Case C  : Từ chối bỏ trống rejectReason -> 400 VALIDATION_ERROR; nhập lý do
+              -> 200 REJECTED.
+
+[TC-21] Race condition Đặt phòng & Hủy đơn song song (QT1, QT3, QT4)
+  - Case A  : 10 request đặt cùng 1 phòng cùng khoảng ngày song song -> Đúng 1
+              đơn thành công, 9 đơn trả 409 BOOKING_ROOM_CONFLICT.
+  - Case B  : 2 request trừ số dư ví cuối cùng song song -> 1 thành công (201),
+              1 trả 400 WALLET_INSUFFICIENT_BALANCE (ví không bao giờ âm).
+  - Case C  : 2 request dùng lượt thưởng VIP cuối cùng song song -> 1 thành công,
+              1 trả 400 VIP_REWARD_NOT_AVAILABLE.
+  - Case D  : 2 request hủy cùng 1 đơn CONFIRMED song song -> hoàn tiền đúng 1 lần.
+
+--------------------------------------------------------------------------------
+NHÓM 5: PHÂN CA TRỰC, QUẦY LỄ TÂN, CHECK-IN, NO_SHOW & CHECK-OUT (A09, S01–S04)
+File test: tests/test_shifts_and_operations.py
+--------------------------------------------------------------------------------
+[TC-22] Admin phân ca trực & Định mức 1/2 NV (A09, QT6)
+  - Case A  : Giao ca cho tài khoản không phải STAFF -> 400 SHIFT_TARGET_NOT_STAFF.
+  - Case B  : Giao trùng ca Lễ tân (room_id=NULL) -> 409 SHIFT_DUPLICATE.
+  - Case C  : Giao NV thứ 2 cho phòng thường (1 NV) hoặc NV thứ 3 cho phòng VIP
+              (2 NV) trong cùng ca (kể cả gửi song song) -> 409 SHIFT_CAPACITY_EXCEEDED.
+
+[TC-23] Staff tra cứu & Check-in tại quầy (S01, S02, QT4)
+  - Case A  : Tra cứu bằng mã đơn hoặc CCCD (HMAC) trả đúng đơn APPROVED/CONFIRMED/
+              CHECKED_IN kèm amountDueAtCounter.
+  - Case B  : Check-in sai ngày (chưa đến/quá ngày) -> 400 CHECKIN_DATE_INVALID.
+  - Case C  : Check-in sai CCCD -> 403 BOOKING_CCCD_MISMATCH.
+  - Case D  : Check-in đơn APPROVED cần thu tiền mặt -> 200 CHECKED_IN, ghi
+              checked_in_by.
+
+[TC-24] Đánh dấu NO_SHOW (API-047, QT4)
+  - Case A  : Đơn APPROVED/CONFIRMED chưa qua ngày check_in -> 409 BOOKING_INVALID_TRANSITION.
+  - Case B  : Đơn quá ngày check_in (today > check_in) -> 200 NO_SHOW, giải phóng
+              phòng, không hoàn tiền.
+
+[TC-25] Check-out, Tích lũy mốc 5 lần & Chống double check-out (S03, QT3, QT4)
+  - Case A  : User SILVER hoàn tất lần check-out thứ 5 -> tự nâng lên VIP & reset
+              tier_stays_counter = 0 (completed_stays_count giữ nguyên tăng đều).
+  - Case B  : User VIP mỗi 5 lần check-out -> tự cộng +1 vip_reward_count.
+  - Case C  : 2 request Check-out song song cùng 1 đơn -> 1 thành công (200),
+              1 trả 409 BOOKING_INVALID_TRANSITION (không cộng đúp counter).
+
+--------------------------------------------------------------------------------
+NHÓM 6: QUẢN LÝ USER/STAFF, THỐNG KÊ DOANH THU & KHIẾU NẠI (A01–A02, A10, A12, U08–U09)
+File test: tests/test_admin_users_and_statistics.py | tests/test_complaints_and_full_e2e.py
+--------------------------------------------------------------------------------
+[TC-26] Admin quản lý User/Staff (A01, A02)
+  - Case A  : Lọc keyword/role/status/memberTier, không lộ passwordHash/CCCD gốc.
+  - Case B  : Admin tự khóa mình -> 400 CANNOT_LOCK_SELF.
+  - Case C  : Sửa tài khoản đích là ADMIN -> 403 FORBIDDEN.
+  - Case D  : Hạ STAFF -> USER khi còn ca trực >= today_local() -> 409 RESOURCE_IN_USE;
+              khi chỉ có ca trong quá khứ -> 200 OK.
+
+[TC-27] Thống kê doanh thu, hiệu suất & khiếu nại (A12)
+  - Case A  : fromDate > toDate -> 400 VALIDATION_ERROR.
+  - Case B  : Doanh thu thực tế CHỈ cộng đơn CONFIRMED, CHECKED_IN, CHECKED_OUT
+              (loại trừ NO_SHOW, PENDING, APPROVED, CANCELLED, REJECTED).
+  - Case C  : Hỗ trợ groupBy=day và groupBy=month; số lượng câu SQL cố định
+              (<= 8 query, không N+1).
+
+[TC-28] Luồng Khiếu nại Thành viên & Xử lý Admin (U08–U09, A10, QT5)
+  - Case A  : POST /complaints/on-duty-staff chỉ trả đúng lễ tân / NV buồng phòng
+              trực trong [check_in, check_out] của đơn.
+  - Case B  : Đơn đã CHECKED_OUT > 48 giờ -> 400 COMPLAINT_NOT_ELIGIBLE.
+  - Case C  : Khiếu nại nhân sự không trực ca hoặc trực phòng khác -> 400 COMPLAINT_NOT_ELIGIBLE.
+  - Case D  : User có JWT gửi khiếu nại không cần nhập CCCD -> 201 OPEN; xem lại
+              qua GET /complaints/me.
+  - Case E  : Admin chuyển RESOLVED/REJECTED thiếu adminResponse -> 400 VALIDATION_ERROR.
+  - Case F  : Chuyển tiếp khiếu nại đã RESOLVED/REJECTED -> 409 COMPLAINT_INVALID_TRANSITION.
+
+--------------------------------------------------------------------------------
+NHÓM 7: KIỂM THỬ E2E, PHÂN TRANG & GIAO DIỆN WEB
+File test: tests/test_complaints_and_full_e2e.py | test_security_and_pagination.py |
+           test_web_ui.py
+--------------------------------------------------------------------------------
+[TC-29] E2E toàn luồng vận hành khép kín (#42)
+  - Chuỗi   : Đăng ký -> Nạp 5tr -> Admin duyệt lên SILVER -> 5 lần check-out tự
+              lên VIP -> 10 lần check-out nhận 2 lượt VIP -> Đặt phòng thường miễn
+              phí 100% & phòng VIP giảm 50% -> Check-in -> Gửi khiếu nại -> Admin
+              giải quyết -> Check-out -> Xem thống kê doanh thu & khiếu nại.
+
+[TC-30] Phân trang meta đồng nhất trên toàn bộ 13 endpoint GET danh sách (#30)
+  - Kiểm tra: Mọi GET danh sách trả đúng {data, meta: {page, size, total, totalPages}};
+              page=0 hoặc size=101 đều trả 400 VALIDATION_ERROR.
+
+[TC-31] Giao diện Web Tre Xanh Sanctuary (UI Smoke Test)
+  - Kiểm tra: Trang chủ `/` tải sạch 200 với 4 ảnh tre + avatar-default.svg,
+              không còn nút Demo/Swagger/Issue, form đăng ký không còn ô CCCD;
+              Landing chỉ hiển thị danh sách phòng + nút Đăng nhập, bấm [Đặt phòng]
+              khi chưa đăng nhập mở modal yêu cầu đăng nhập.
+
+================================================================================
+IV. KẾT QUẢ KIỂM THỬ THỰC TẾ
+================================================================================
+- ruff check . : All checks passed! (0 lỗi)
+- pytest       : 46 / 46 PASSED (100%)
+================================================================================

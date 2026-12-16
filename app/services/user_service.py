@@ -1,7 +1,11 @@
+from pathlib import Path
+import uuid
+
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.core.exceptions import AppError
 from app.core.security import (
     encrypt_cccd,
@@ -69,3 +73,58 @@ def change_my_password(db: Session, user: User, payload: ChangePasswordRequest) 
         raise AppError(400, "INVALID_OLD_PASSWORD", "Mật khẩu cũ không chính xác")
     user.password_hash = hash_password(payload.new_password)
     db.commit()
+
+
+_IMAGE_EXT_BY_TYPE: dict[str, str] = {
+    "image/jpeg": ".jpg",
+    "image/png": ".png",
+    "image/webp": ".webp",
+}
+
+
+def _matches_image_magic(content_type: str, data: bytes) -> bool:
+    if content_type == "image/jpeg":
+        return data.startswith(b"\xff\xd8\xff")
+    if content_type == "image/png":
+        return data.startswith(b"\x89PNG\r\n\x1a\n")
+    if content_type == "image/webp":
+        return len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP"
+    return False
+
+
+def upload_my_avatar(
+    db: Session,
+    user: User,
+    content_type: str | None,
+    content: bytes,
+) -> User:
+    if not content:
+        raise AppError(400, "INVALID_FILE_TYPE", "Tệp ảnh trống hoặc không hợp lệ")
+    if len(content) > settings.MAX_UPLOAD_SIZE_BYTES:
+        max_mb = settings.MAX_UPLOAD_SIZE_BYTES // (1024 * 1024)
+        raise AppError(400, "FILE_TOO_LARGE", f"Ảnh đại diện vượt quá dung lượng tối đa {max_mb}MB")
+
+    ctype = (content_type or "").lower().strip()
+    if ctype not in settings.ALLOWED_IMAGE_TYPES or ctype not in _IMAGE_EXT_BY_TYPE:
+        raise AppError(400, "INVALID_FILE_TYPE", "Chỉ chấp nhận định dạng ảnh JPG, PNG hoặc WEBP")
+    if not _matches_image_magic(ctype, content):
+        raise AppError(400, "INVALID_FILE_TYPE", "Nội dung tệp không đúng định dạng ảnh hợp lệ")
+
+    avatars_dir = Path(settings.UPLOAD_DIR) / "avatars"
+    avatars_dir.mkdir(parents=True, exist_ok=True)
+
+    filename = f"user_{user.id}_{uuid.uuid4().hex[:12]}{_IMAGE_EXT_BY_TYPE[ctype]}"
+    target_path = avatars_dir / filename
+    target_path.write_bytes(content)
+
+    old_url = user.avatar_url or ""
+    if old_url.startswith("/uploads/avatars/"):
+        old_name = Path(old_url).name
+        old_path = avatars_dir / old_name
+        if old_path.is_file() and old_path.resolve().parent == avatars_dir.resolve():
+            old_path.unlink(missing_ok=True)
+
+    user.avatar_url = f"/uploads/avatars/{filename}"
+    db.commit()
+    db.refresh(user)
+    return user
